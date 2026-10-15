@@ -143,6 +143,22 @@
         .chat-input-row { display: flex; gap: 8px; }
         .chat-input-row input { flex: 1; }
 
+        /* 语音合成（TTS） */
+        .tts-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                   padding: 8px 12px; margin-bottom: 10px; border-radius: 8px;
+                   background: rgba(0,206,209,0.07); border: 1px solid rgba(0,206,209,0.2);
+                   font-size: 12px; color: var(--text2); }
+        .tts-bar label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text); }
+        .tts-bar select { width: auto; padding: 3px 6px; font-size: 12px; }
+        .tts-bar .grow { flex: 1; }
+        .tts-play { margin-left: 8px; padding: 1px 8px; font-size: 11px; line-height: 1.7;
+                    border-radius: 8px; cursor: pointer; border: 1px solid var(--pink-border);
+                    background: rgba(255,105,180,0.12); color: var(--pink); }
+        .tts-play:hover { background: rgba(255,105,180,0.25); }
+        .tts-play.busy { opacity: .6; cursor: progress; }
+        .tts-play.playing { background: rgba(0,206,209,0.2); border-color: rgba(0,206,209,0.5);
+                            color: var(--cyan); }
+
         /* Table */
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -160,6 +176,23 @@
         /* Page sections */
         .page { display: none; }
         .page.active { display: block; }
+
+        /* 学习画像 / 记忆网络的可视化 */
+        .lbar-row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+        .lbar-label { width: 118px; font-size: 12px; color: var(--text2); flex-shrink: 0; }
+        .lbar { flex: 1; height: 8px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden; }
+        .lbar-fill { height: 100%; border-radius: 4px; transition: width .4s; }
+        .lbar-val { width: 64px; text-align: right; font-size: 12px; color: var(--text); flex-shrink: 0; }
+        .lchip { display: inline-block; padding: 3px 10px; margin: 3px 5px 3px 0; border-radius: 12px;
+                 background: rgba(255,105,180,0.12); border: 1px solid var(--pink-border);
+                 font-size: 12px; color: var(--pink-light); }
+        .lkv { display: grid; grid-template-columns: 92px 1fr; gap: 6px 12px; font-size: 13px; margin: 4px 0; }
+        .lkv .k { color: var(--text2); }
+        .ledge { display: flex; align-items: center; gap: 8px; font-size: 12px; margin: 6px 0; color: var(--text); }
+        .ledge .arrow { color: var(--pink); }
+        .ledge .w { margin-left: auto; color: var(--text2); flex-shrink: 0; }
+        .lempty { color: var(--text2); font-size: 12px; line-height: 1.7; }
+        .lsub { color: var(--text2); font-size: 12px; margin: 14px 0 4px; }
 
         /* Responsive */
         @media (max-width: 768px) {
@@ -187,6 +220,10 @@
             <div class="nav-item" onclick="showPage('server')"><span class="icon">⚙️</span><span>服务设置</span></div>
             <div class="nav-item" onclick="showPage('logs')"><span class="icon">📋</span><span>日志</span></div>
             <div class="nav-item" onclick="showPage('connections')"><span class="icon">📱</span><span>连接设备</span></div>
+            <div class="nav-item" onclick="showPage('memory')"><span class="icon">🧠</span><span>记忆管理</span></div>
+            <div class="nav-item" onclick="showPage('learning')"><span class="icon">🌱</span><span>学习画像</span></div>
+            <div class="nav-item" onclick="showPage('data')"><span class="icon">💾</span><span>数据管理</span></div>
+            <div class="nav-item" onclick="showPage('characters')"><span class="icon">🎭</span><span>角色卡</span></div>
         </div>
         <div class="sidebar-footer">爱莉希雅 AI v1.0</div>
     </div>
@@ -225,6 +262,9 @@
                 </div>
                 <div class="card">
                     <div class="card-title">💬 聊天测试 <span class="badge">网页端直接测试</span></div>
+                    <!-- 语音合成工具条。内容由 loadTtsBar() 渲染
+                         （未启用时只显示一个「启用语音」按钮），避免两处各写一份。 -->
+                    <div class="tts-bar" id="ttsBar" style="display:none;"></div>
                     <div class="chat-container">
                         <div class="chat-messages" id="chatMessages"></div>
                         <div class="chat-input-row">
@@ -330,15 +370,13 @@
             <div class="page" id="page-server">
                 <div class="card">
                     <div class="card-title">⚙️ 服务配置</div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>监听地址</label>
-                            <input type="text" id="srvHost" value="0.0.0.0">
-                        </div>
-                        <div class="form-group">
-                            <label>监听端口</label>
-                            <input type="number" id="srvPort" value="8080">
-                        </div>
+                    <div class="form-group">
+                        <label>访问令牌（api_token）</label>
+                        <input type="password" id="srvApiToken" placeholder="留空 = 不需要认证">
+                        <p style="font-size:12px;color:var(--text2);margin-top:6px;">
+                            ⚠️ 设置后，本面板及所有管理接口（/api/config、/api/memory/* 等）都需要认证。
+                            令牌同时保存在浏览器本地与服务端 data/runtime_config.json。
+                        </p>
                     </div>
                     <div class="form-row">
                         <div class="form-group">
@@ -350,11 +388,31 @@
                             <input type="number" id="srvHeartbeat" value="30">
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label>请求超时（秒）</label>
-                        <input type="number" id="srvTimeout" value="120" style="max-width:200px;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>请求超时（秒）</label>
+                            <input type="number" id="srvTimeout" value="120">
+                        </div>
+                        <div class="form-group">
+                            <label>上下文窗口 num_ctx</label>
+                            <input type="number" id="srvNumCtx" value="4096">
+                        </div>
                     </div>
-                    <p style="font-size:12px;color:var(--text2);margin-top:8px;">⚠️ 修改监听地址/端口后需重启服务</p>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>每 IP 每分钟请求上限</label>
+                            <input type="number" id="srvRateLimit" value="120">
+                        </div>
+                        <div class="form-group">
+                            <label>聊天接口每分钟上限</label>
+                            <input type="number" id="srvChatRateLimit" value="60">
+                        </div>
+                    </div>
+                    <button class="btn" onclick="saveServerConfig()">保存服务配置</button>
+                    <p style="font-size:12px;color:var(--text2);margin-top:8px;">
+                        以上各项保存后<b>立即生效</b>（无需重启）。<br>
+                        监听地址/端口不支持热更新，需修改 server/config.py 后重启服务。
+                    </p>
                 </div>
                 <div class="card">
                     <div class="card-title">🤖 爱莉希雅人设预览</div>
@@ -396,6 +454,120 @@
                     <div class="log-panel" id="connLogPanel" style="max-height:400px;"></div>
                 </div>
             </div>
+
+            <!-- Memory -->
+            <div class="page" id="page-memory">
+                <div class="card">
+                    <div class="card-title">🧠 记忆库 <span class="badge" id="memTotal">—</span>
+                        <div style="margin-left:auto;display:flex;gap:8px;">
+                            <select id="memCollection" onchange="loadMemoryEntries()" style="width:auto;padding:4px 8px;font-size:12px;">
+                                <option value="facts">用户事实 (facts)</option>
+                                <option value="conversations">对话记录 (conversations)</option>
+                                <option value="summaries">对话摘要 (summaries)</option>
+                            </select>
+                            <input id="memFilter" placeholder="筛选内容…" oninput="renderMemoryEntries()" style="width:170px;padding:4px 8px;font-size:12px;">
+                            <button class="btn btn-sm btn-outline" onclick="loadMemoryEntries()">刷新</button>
+                        </div>
+                    </div>
+                    <p style="color:var(--text2);font-size:12px;margin:0 0 12px;">
+                        这里是她「记住」的内容。记错的可以直接删 —— 删除后立即落盘，不可恢复。
+                    </p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th style="width:58%;">内容</th><th>来源</th><th>时间</th><th style="width:70px;">操作</th></tr></thead>
+                            <tbody id="memTable"><tr><td colspan="4" style="text-align:center;color:var(--text2);">切换到本页时自动加载</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Learning -->
+            <div class="page" id="page-learning">
+                <div class="card">
+                    <div class="card-title">🌱 学习进度 <span class="badge" id="learnOverall">—</span>
+                        <button class="btn btn-sm btn-outline" style="margin-left:auto;" onclick="loadLearning()">刷新</button>
+                    </div>
+                    <p class="lempty" style="margin:0 0 12px;">
+                        她通过对话逐步了解你。这里显示「学到了多少」—— 数据来自已有的学习引擎，
+                        本页只负责把它显示出来，不改动任何学习逻辑。
+                    </p>
+                    <div id="learnDims"><div class="lempty">切换到本页时自动加载</div></div>
+                    <div id="learnMeta" class="lempty" style="margin-top:12px;"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">👤 用户画像</div>
+                    <div id="learnProfile"><div class="lempty">切换到本页时自动加载</div></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">🕸️ 记忆神经网络 <span class="badge" id="learnNetCount">—</span></div>
+                    <p class="lempty" style="margin:0 0 12px;">
+                        节点是她记住的概念，连线是概念之间的关系。聊得越多，这张网越密。
+                    </p>
+                    <div id="learnNetwork"><div class="lempty">切换到本页时自动加载</div></div>
+                </div>
+            </div>
+
+            <!-- Data -->
+            <div class="page" id="page-data">
+                <div class="card">
+                    <div class="card-title">📤 导出</div>
+                    <p style="color:var(--text2);font-size:12px;margin:0 0 12px;">
+                        对话记录是最不该丢的资产。这里把对话与记忆导出成 JSON，可以自己留档或迁移到别的机器。
+                    </p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button class="btn btn-sm" onclick="exportAllConversations()">导出全部对话 (JSON)</button>
+                        <button class="btn btn-sm" onclick="exportAllMemory()">导出全部记忆 (JSON)</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title">💾 数据库备份
+                        <div style="margin-left:auto;display:flex;gap:8px;">
+                            <button class="btn btn-sm btn-outline" onclick="loadBackups()">刷新</button>
+                            <button class="btn btn-sm" onclick="createBackup()">立即备份</button>
+                        </div>
+                    </div>
+                    <p style="color:var(--text2);font-size:12px;margin:0 0 12px;">
+                        备份用 <code>VACUUM INTO</code> 生成自洽快照（不需要停服），默认保留最近 7 份、
+                        每 24 小时自动做一次。可在「服务设置」里调整间隔与保留份数。
+                    </p>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>文件</th><th>大小</th><th>时间</th></tr></thead>
+                            <tbody id="backupTable"><tr><td colspan="3" style="text-align:center;color:var(--text2);">切换到本页时自动加载</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Characters -->
+            <div class="page" id="page-characters">
+                <div class="card">
+                    <div class="card-title">🎭 角色卡
+                        <span class="badge" id="charCount">—</span>
+                        <div style="margin-left:auto;display:flex;gap:8px;">
+                            <button class="btn btn-sm btn-outline" onclick="loadCharacters()">刷新</button>
+                        </div>
+                    </div>
+                    <p style="color:var(--text2);font-size:12px;margin:0 0 12px;">
+                        切换角色后，<b>下一轮对话立即生效</b>，不需要重启服务。<br>
+                        想自己写角色？在 <code>server/characters/</code> 里放一个 JSON 卡即可
+                        （内置卡会入库）；私密角色请放 <code>server/data/characters/</code>，那个目录不会推送。
+                    </p>
+                    <div id="charList" style="display:flex;flex-direction:column;gap:12px;">
+                        <div style="color:var(--text2);text-align:center;padding:16px;">切换到本页时自动加载</div>
+                    </div>
+                </div>
+                <div class="card" id="charPreviewCard" style="display:none;">
+                    <div class="card-title">📄 人设预览 <span class="badge" id="charPreviewName">—</span>
+                        <div style="margin-left:auto;">
+                            <button class="btn btn-sm btn-outline" onclick="document.getElementById('charPreviewCard').style.display='none'">关闭</button>
+                        </div>
+                    </div>
+                    <pre id="charPreviewBody" style="white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--text2);max-height:420px;overflow:auto;margin:0;"></pre>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -413,14 +585,18 @@ function showPage(name, pushHash = true) {
     document.getElementById('page-' + name).classList.add('active');
     const navEl = document.querySelector(`.nav-item[onclick="showPage('${name}')"]`);
     if (navEl) navEl.classList.add('active');
-    const titles = { dashboard:'📊 仪表盘', chat:'💬 聊天测试', ollama:'🖥️ Ollama 设置', cloud:'☁️ 云端 API', server:'⚙️ 服务设置', logs:'📋 日志', connections:'📱 连接设备' };
+    const titles = { dashboard:'📊 仪表盘', chat:'💬 聊天测试', ollama:'🖥️ Ollama 设置', cloud:'☁️ 云端 API', server:'⚙️ 服务设置', logs:'📋 日志', connections:'📱 连接设备', memory:'🧠 记忆管理', learning:'🌱 学习画像', data:'💾 数据管理', characters:'🎭 角色卡' };
     document.getElementById('pageTitle').textContent = titles[name] || name;
     if (name === 'logs') loadLogs();
     if (name === 'connections') { loadConnections(); loadConnLogs(); }
     if (name === 'cloud') loadCloudConfig();
-    if (name === 'server') loadPromptPreview();
+    if (name === 'server') { loadPromptPreview(); loadServerConfig(); }
     if (name === 'ollama') { checkOllama(); loadModels(); }
-    if (name === 'chat') loadChatSourceBanner();
+    if (name === 'chat') { loadChatSourceBanner(); loadTtsBar(); }
+    if (name === 'memory') loadMemoryEntries();
+    if (name === 'learning') loadLearning();
+    if (name === 'data') loadBackups();
+    if (name === 'characters') loadCharacters();
     // 持久化当前页面到 URL hash，防止刷新后丢失导航状态
     if (pushHash) {
         history.replaceState(null, '', '#' + name);
@@ -430,7 +606,11 @@ function showPage(name, pushHash = true) {
 // 页面加载时从 URL hash 恢复上次浏览的页面
 function restorePageFromHash() {
     const hash = location.hash.replace('#', '');
-    const validPages = ['dashboard', 'chat', 'ollama', 'cloud', 'server', 'logs', 'connections'];
+    // 从实际存在的页面容器推导合法页名 —— 原来这里是**硬编码白名单**，
+    // 漏了 memory / data / characters（刷新后会丢导航状态），加新页时又漏了 learning。
+    // 改成从 DOM 推导后，以后新增页面不必再记得同步这份列表。
+    const validPages = Array.from(document.querySelectorAll('.page[id^="page-"]'))
+        .map(p => p.id.slice('page-'.length));
     if (hash && validPages.includes(hash)) {
         showPage(hash, false);  // 不重复写入 hash
     }
@@ -444,9 +624,27 @@ function toast(msg, type='info') {
 }
 
 // ===== API Helper =====
+// 访问令牌：对应服务端 /api/config 里的 api_token。
+// 服务端一旦设置了 api_token，管理类接口（/api/config、/api/memory/*、
+// /api/learning/* 等）都会要求认证；令牌存在 localStorage，刷新后不用重填。
+function getToken() {
+    return localStorage.getItem('elysia_token') || '';
+}
+function setToken(v) {
+    v = (v || '').trim();
+    if (v) localStorage.setItem('elysia_token', v);
+    else localStorage.removeItem('elysia_token');
+}
 async function api(path, opts={}) {
     try {
-        const resp = await fetch(BASE + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+        const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+        const token = getToken();
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        const resp = await fetch(BASE + path, { ...opts, headers });
+        if (resp.status === 401) {
+            toast('需要认证：请在「访问令牌」里填写服务端的 api_token', 'error');
+            return null;
+        }
         return await resp.json();
     } catch(e) { console.error(e); return null; }
 }
@@ -517,7 +715,7 @@ function stopChat() {
         chatAbortController = null;
     }
     // 通知后端强制终止推理
-    fetch(BASE + '/api/chat/stop', { method: 'POST' }).catch(() => {});
+    api('/api/chat/stop', { method: 'POST' });
     toast('已强制终止生成', 'info');
 }
 
@@ -561,13 +759,21 @@ async function sendChat() {
     }, 15000);
 
     try {
+        // 这里是流式请求，不能走 api() 封装（需要拿 resp.body 的 reader），
+        // 所以手动带上认证头
+        const chatHeaders = { 'Content-Type': 'application/json' };
+        const chatToken = getToken();
+        if (chatToken) chatHeaders['Authorization'] = 'Bearer ' + chatToken;
         const resp = await fetch(BASE + '/api/chat', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: chatHeaders,
             body: JSON.stringify({ message: msg, stream: true }),
             signal: chatAbortController.signal,
         });
 
+        if (resp.status === 401) {
+            throw new Error('需要认证：请在「访问令牌」里填写服务端的 api_token');
+        }
         if (!resp.ok) {
             throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
         }
@@ -671,6 +877,205 @@ function finishChatMsg(content, tokens, ms) {
         // 隐藏加载提示
         const hint = last.querySelector('.chat-loading-hint');
         if (hint) hint.textContent = '';
+
+        // 语音：给这条回复加「播放」按钮。
+        // 注意要在 meta.textContent 赋值**之后**加 —— 那个赋值会清空 meta 的子节点。
+        if (content && ttsState.enabled) attachTtsButton(last, content);
+    }
+}
+
+// ===== 语音合成（TTS）=====
+// 面板只负责「把音频播出来」；引擎选择、失败降级、缓存全在服务端（server/tts/）。
+
+let ttsState = { enabled: false, engines: [], voices: {}, config: {},
+                 defaultEngine: '', loaded: false };
+let ttsAudio = null;       // 当前正在播的 Audio
+let ttsPlayingBtn = null;  // 当前正在播的那个按钮
+
+async function loadTtsBar() {
+    const data = await api('/api/tts/engines');
+    if (!data) return;
+    ttsState.enabled = !!(data.config && data.config.enabled);
+    ttsState.engines = data.engines || [];
+    ttsState.voices = data.voices || {};
+    ttsState.config = data.config || {};
+    ttsState.defaultEngine = data.default_engine || '';
+    ttsState.loaded = true;
+
+    const bar = document.getElementById('ttsBar');
+    // ⚠️ 先无条件显形。初始 HTML 里是 display:none，
+    // 只在「未启用」分支设 display 会漏掉「已启用」分支 —— 那样内容渲染了却看不见。
+    bar.style.display = 'flex';
+    if (!ttsState.enabled) {
+        // 未启用时也要给个入口，否则用户根本找不到在哪开
+        bar.innerHTML = '<span>🔇 语音未启用</span>'
+            + '<span class="grow"></span>'
+            + '<button class="btn btn-sm btn-pink" onclick="enableTts()">🔊 启用语音</button>';
+        return;
+    }
+
+    const usable = ttsState.engines.filter(e => e.available);
+    bar.innerHTML = `
+        <label title="每条回复自动朗读">
+            <input type="checkbox" id="ttsAutoPlay" onchange="saveTtsConfig({tts_auto_play: this.checked})"> 自动朗读
+        </label>
+        <span>引擎</span>
+        <select id="ttsEngine" onchange="onTtsEngineChange()">
+            <option value="auto">自动（${escHtml(ttsState.defaultEngine || '无可用')}）</option>
+            ${ttsState.engines.map(e =>
+                `<option value="${e.name}"${e.available ? '' : ' disabled'}>${escHtml(e.label)}${e.available ? '' : '（不可用）'}</option>`
+            ).join('')}
+        </select>
+        <span>音色</span>
+        <select id="ttsVoice" onchange="saveTtsConfig({tts_voice: this.value})"></select>
+        <span>语速</span>
+        <select id="ttsSpeed" onchange="saveTtsConfig({tts_speed: parseFloat(this.value)})">
+            <option value="0.8">0.8×</option>
+            <option value="1.0">1.0×</option>
+            <option value="1.2">1.2×</option>
+            <option value="1.5">1.5×</option>
+        </select>
+        <span class="grow"></span>
+        <span id="ttsCacheInfo"></span>
+        <button class="btn btn-sm btn-outline" onclick="clearTtsCache()">清缓存</button>
+        <button class="btn btn-sm btn-outline" onclick="disableTts()" title="关闭语音">关闭</button>
+    `;
+
+    const engSel = document.getElementById('ttsEngine');
+    engSel.value = ttsState.config.engine || 'auto';
+    if (!engSel.value) engSel.value = 'auto';   // 配置里是个已不存在的引擎时回落
+    document.getElementById('ttsAutoPlay').checked = !!ttsState.config.auto_play;
+    const spdSel = document.getElementById('ttsSpeed');
+    spdSel.value = String(ttsState.config.speed ?? 1.0);
+    if (!spdSel.value) spdSel.value = '1.0';
+
+    fillTtsVoices();
+    refreshTtsCacheInfo();
+
+    if (!usable.length) {
+        toast('语音已启用，但本机没有可用引擎（edge-tts 未装 / 非 Windows）', 'error');
+    }
+}
+
+function fillTtsVoices() {
+    const engSel = document.getElementById('ttsEngine');
+    const sel = document.getElementById('ttsVoice');
+    if (!engSel || !sel) return;
+    // auto 时按「默认引擎」的音色来展示
+    const key = (engSel.value === 'auto') ? ttsState.defaultEngine : engSel.value;
+    const list = (key && ttsState.voices[key]) || [];
+    sel.innerHTML = '<option value="">默认音色</option>'
+        + list.map(v => `<option value="${escHtml(v.id)}">${escHtml(v.label)}</option>`).join('');
+    sel.value = ttsState.config.voice || '';
+    if (!sel.value) sel.value = '';
+}
+
+async function enableTts() {
+    await saveTtsConfig({ tts_enabled: true });
+    await loadTtsBar();          // 重新拉一次，这次才会带上音色列表
+}
+
+async function disableTts() {
+    await saveTtsConfig({ tts_enabled: false });
+    await loadTtsBar();
+}
+
+function onTtsEngineChange() {
+    fillTtsVoices();
+    saveTtsConfig({ tts_engine: document.getElementById('ttsEngine').value });
+}
+
+async function saveTtsConfig(patch) {
+    const r = await api('/api/config', { method: 'PUT', body: JSON.stringify(patch) });
+    if (r && r.status === 'ok') {
+        Object.assign(ttsState.config, patch);
+        toast('语音设置已保存', 'success');
+    } else {
+        toast('保存失败：' + ((r && (r.detail || r.error)) || '未知错误'), 'error');
+    }
+}
+
+async function refreshTtsCacheInfo() {
+    const el = document.getElementById('ttsCacheInfo');
+    if (!el) return;
+    const s = await api('/api/tts/cache');
+    if (!s) return;
+    el.textContent = `缓存 ${s.count} 条 / ${(s.bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function clearTtsCache() {
+    if (!confirm('确定清空语音缓存吗？\n\n清掉后下次播放会重新合成。')) return;
+    const r = await api('/api/tts/cache/clear', { method: 'POST' });
+    if (r && r.status === 'ok') {
+        toast(`已清空 ${r.removed} 条缓存`, 'success');
+        refreshTtsCacheInfo();
+    } else {
+        toast('清空失败', 'error');
+    }
+}
+
+function attachTtsButton(msgEl, content) {
+    const meta = msgEl.querySelector('.meta');
+    if (!meta || meta.querySelector('.tts-play')) return;   // 已有就不重复加
+    const btn = document.createElement('button');
+    btn.className = 'tts-play';
+    btn.textContent = '🔊 播放';
+    btn.onclick = () => playTts(btn);
+    meta.appendChild(btn);
+    if (ttsState.config.auto_play) playTts(btn);
+}
+
+// 播放某条消息的语音。btn 是被点的按钮（再点一次 = 停止）。
+async function playTts(btn) {
+    if (ttsPlayingBtn === btn && ttsAudio) {   // 再点 = 停止
+        ttsAudio.pause();
+        ttsAudio = null;
+        btn.classList.remove('playing');
+        btn.textContent = '🔊 播放';
+        ttsPlayingBtn = null;
+        return;
+    }
+    if (ttsAudio) { ttsAudio.pause(); ttsAudio = null; }   // 换一条：先停上一条
+    if (ttsPlayingBtn) {
+        ttsPlayingBtn.classList.remove('playing');
+        ttsPlayingBtn.textContent = '🔊 播放';
+    }
+
+    const msgEl = btn.closest('.chat-msg');
+    const text = msgEl ? (msgEl.querySelector('.bubble').textContent || '').trim() : '';
+    if (!text) { toast('这条消息没有内容', 'error'); return; }
+
+    btn.classList.add('busy');
+    btn.textContent = '⏳ 合成中';
+    try {
+        const r = await api('/api/tts', { method: 'POST', body: JSON.stringify({ text }) });
+        if (!r || !r.url) {
+            btn.classList.remove('busy');
+            btn.textContent = '⚠️ 失败';
+            setTimeout(() => { btn.textContent = '🔊 播放'; }, 2500);
+            toast('语音合成失败：' + ((r && (r.detail || r.error)) || '未知错误'), 'error');
+            return;
+        }
+        if (r.cached) refreshTtsCacheInfo();
+        const audio = new Audio(BASE + r.url);
+        ttsAudio = audio;
+        ttsPlayingBtn = btn;
+        btn.classList.remove('busy');
+        btn.classList.add('playing');
+        btn.textContent = '⏹ 停止';
+        audio.onended = audio.onerror = () => {
+            if (ttsPlayingBtn === btn) {
+                btn.classList.remove('playing');
+                btn.textContent = '🔊 播放';
+                ttsPlayingBtn = null;
+                ttsAudio = null;
+            }
+        };
+        await audio.play();
+    } catch (e) {
+        btn.classList.remove('busy', 'playing');
+        btn.textContent = '🔊 播放';
+        toast('播放失败：' + e.message, 'error');
     }
 }
 
@@ -750,6 +1155,52 @@ async function saveModelSource() {
         loadChatSourceBanner();
     }
 }
+
+// ===== 服务配置（读写 /api/config）=====
+// 原实现里这张卡片的输入框只有 HTML、没有任何 JS 读取，也没有保存按钮 ——
+// 填了完全不生效。这里把它们真正接到 /api/config 上。
+async function loadServerConfig() {
+    const cfg = await api('/api/config');
+    if (!cfg) return;
+    // 服务端已设置令牌时，同步到浏览器本地，后续请求自动带上
+    if (cfg.api_token) setToken(cfg.api_token);
+    const set = (id, v) => {
+        const el = document.getElementById(id);
+        if (el && v !== undefined && v !== null) el.value = v;
+    };
+    set('srvApiToken', cfg.api_token || '');
+    set('srvMaxConn', cfg.max_connections);
+    set('srvHeartbeat', cfg.heartbeat_interval);
+    set('srvTimeout', cfg.request_timeout);
+    set('srvNumCtx', cfg.num_ctx);
+    set('srvRateLimit', cfg.rate_limit_per_minute);
+    set('srvChatRateLimit', cfg.chat_rate_limit_per_minute);
+}
+
+async function saveServerConfig() {
+    const num = (id, def) => {
+        const v = parseInt(document.getElementById(id).value, 10);
+        return Number.isFinite(v) ? v : def;
+    };
+    const token = document.getElementById('srvApiToken').value.trim();
+    const body = {
+        api_token: token,
+        max_connections: num('srvMaxConn', 10),
+        heartbeat_interval: num('srvHeartbeat', 30),
+        request_timeout: num('srvTimeout', 120),
+        num_ctx: num('srvNumCtx', 4096),
+        rate_limit_per_minute: num('srvRateLimit', 120),
+        chat_rate_limit_per_minute: num('srvChatRateLimit', 60),
+    };
+    const data = await api('/api/config', { method: 'PUT', body: JSON.stringify(body) });
+    if (data?.status === 'ok') {
+        // 令牌同时存到浏览器本地，后续请求自动带上
+        setToken(token);
+        toast(token ? '已保存。后续请求将携带令牌。' : '已保存。当前无需认证。', 'success');
+    } else {
+        toast('保存失败', 'error');
+    }
+}
 async function testCloud() {
     document.getElementById('cloudTestResult').innerHTML = '<span style="color:var(--yellow)">测试中...</span>';
     const data = await api('/api/cloud/test', { method: 'POST' });
@@ -783,35 +1234,359 @@ async function loadConnLogs() {
 }
 
 // ===== Prompt Preview =====
+// 直接从服务端取真实提示词。
+// 原实现发两个请求却丢弃结果，然后显示一段硬编码副本 ——
+// 那段副本早已和 elysia_prompt.py 里的真实内容脱节
+// （写着称呼「牙医」、Few-Shot「5组」，实际是「舰长」、8 组）。
 async function loadPromptPreview() {
+    const el = document.getElementById('promptPreview');
+    el.textContent = '正在加载...';
+    const data = await api('/api/prompt/current');
+    if (!data || !data.prompt) {
+        el.textContent = '获取提示词失败，请检查服务是否运行';
+        return;
+    }
+    el.textContent = data.prompt + `\n\n（以上为实际注入的 System Prompt，共 ${data.length} 字）`;
+}
+
+// ===== 记忆管理 =====
+// 后端以前只有"清空整个集合"，想删一条记错的记忆只能全清再写回 ——
+// 既慢又容易在中途出错时把整个记忆库搞坏。现在有了单条删除接口。
+let memItems = [];
+async function loadMemoryEntries() {
+    const coll = document.getElementById('memCollection').value;
+    const tb = document.getElementById('memTable');
+    tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text2);">加载中…</td></tr>';
+    const data = await api(`/api/memory/entries?collection=${encodeURIComponent(coll)}&limit=500`);
+    if (!data) {
+        tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text2);">加载失败（可能未认证）</td></tr>';
+        document.getElementById('memTotal').textContent = '—';
+        return;
+    }
+    if (data.detail) {
+        tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text2);">${escHtml(data.detail)}</td></tr>`;
+        return;
+    }
+    memItems = data.items || [];
+    document.getElementById('memTotal').textContent = `${data.total} 条`;
+    renderMemoryEntries();
+}
+function renderMemoryEntries() {
+    const tb = document.getElementById('memTable');
+    const kw = (document.getElementById('memFilter').value || '').trim();
+    const list = kw ? memItems.filter(x => (x.content || '').includes(kw)) : memItems;
+    if (!list.length) {
+        tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text2);">${memItems.length ? '没有匹配的条目' : '这个集合还是空的'}</td></tr>`;
+        return;
+    }
+    tb.innerHTML = list.map(x => {
+        const meta = x.metadata || {};
+        const src = meta.source || meta.type || '—';
+        const ts = (meta.timestamp || '').replace('T', ' ').slice(0, 19) || '—';
+        return `<tr>
+            <td style="word-break:break-word;">${escHtml(x.content || '')}</td>
+            <td style="color:var(--text2);font-size:12px;">${escHtml(src)}</td>
+            <td style="color:var(--text2);font-size:12px;white-space:nowrap;">${escHtml(ts)}</td>
+            <td><button class="btn btn-sm btn-outline" onclick="deleteMemoryEntry('${x.id}')">删除</button></td>
+        </tr>`;
+    }).join('');
+}
+async function deleteMemoryEntry(id) {
+    const item = memItems.find(x => x.id === id);
+    const preview = item ? (item.content || '').slice(0, 50) : id;
+    if (!confirm(`确定删除这条记忆吗？\n\n${preview}\n\n删除后立即落盘，无法恢复。`)) return;
+    const coll = document.getElementById('memCollection').value;
+    const r = await api(`/api/memory/entries/${encodeURIComponent(coll)}/${encodeURIComponent(id)}`,
+                        { method: 'DELETE' });
+    if (r && r.status === 'ok') {
+        toast('已删除', 'success');
+        loadMemoryEntries();
+    } else {
+        toast('删除失败：' + ((r && (r.detail || r.error)) || '未知错误'), 'error');
+    }
+}
+
+// ===== 学习画像 / 记忆网络 =====
+// 这三个接口（/api/learning/*）服务端早就有，但面板一直没调用 ——
+// 数据算好了却看不见。本页只做**只读展示**，不改动任何学习逻辑。
+
+const LEARN_DIM_LABELS = {
+    basic_info: '基本信息',
+    personality: '性格',
+    communication_style: '说话风格',
+    preferences: '兴趣偏好',
+    knowledge_graph: '知识图谱',
+};
+
+// 一条带标签的横条；ratio 取 0~1
+function learnBar(label, ratio, valText) {
+    const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+    const shown = (valText === undefined || valText === null) ? Math.round(r * 100) + '%' : valText;
+    return `<div class="lbar-row">
+        <div class="lbar-label" title="${escHtml(label)}">${escHtml(label)}</div>
+        <div class="lbar"><div class="lbar-fill" style="width:${(r * 100).toFixed(1)}%;background:linear-gradient(90deg,var(--pink),var(--cyan));"></div></div>
+        <div class="lbar-val">${escHtml(String(shown))}</div>
+    </div>`;
+}
+
+function learnKV(k, v) {
+    return `<div class="lkv"><div class="k">${escHtml(k)}</div><div>${escHtml(String(v))}</div></div>`;
+}
+
+// 数值落在 0~1 的当比例画条，否则当普通文本
+function learnAuto(k, v) {
+    return (typeof v === 'number' && v >= 0 && v <= 1) ? learnBar(k, v) : learnKV(k, v);
+}
+
+async function loadLearning() {
+    const [progress, profile, network] = await Promise.all([
+        api('/api/learning/progress'),
+        api('/api/learning/profile'),
+        api('/api/learning/network'),
+    ]);
+    renderLearnProgress(progress);
+    renderLearnProfile(profile);
+    renderLearnNetwork(network);
+}
+
+function renderLearnProgress(p) {
+    const box = document.getElementById('learnDims');
+    const badge = document.getElementById('learnOverall');
+    const meta = document.getElementById('learnMeta');
+    if (!p) {
+        badge.textContent = '—';
+        box.innerHTML = '<div class="lempty">加载失败：请确认「访问令牌」是否填写正确。</div>';
+        meta.innerHTML = '';
+        return;
+    }
+    badge.textContent = Math.round((Number(p.overall_progress) || 0) * 100) + '%';
+    const dims = p.dimensions || {};
+    const order = ['basic_info', 'personality', 'communication_style', 'preferences', 'knowledge_graph'];
+    const keys = order.filter(k => k in dims).concat(Object.keys(dims).filter(k => order.indexOf(k) < 0));
+    box.innerHTML = keys.length
+        ? keys.map(k => learnBar(LEARN_DIM_LABELS[k] || k, dims[k])).join('')
+        : '<div class="lempty">还没有可统计的维度。</div>';
+    meta.innerHTML = [
+        `已分析消息 <b>${Number(p.total_messages_analyzed) || 0}</b> 条`,
+        `学习轮次 <b>${Number(p.total_learning_sessions) || 0}</b> 次`,
+        `知识节点 <b>${Number(p.knowledge_nodes) || 0}</b> 个`,
+        `置信度 <b>${(Number(p.confidence_score) || 0).toFixed(2)}</b>`,
+    ].join('　·　')
+        + (p.first_seen
+            ? `<br>首次见面：${escHtml(String(p.first_seen))}　最近活跃：${escHtml(String(p.last_active || '—'))}`
+            : '');
+}
+
+function renderLearnProfile(pr) {
+    const box = document.getElementById('learnProfile');
+    if (!pr) { box.innerHTML = '<div class="lempty">加载失败。</div>'; return; }
+    const parts = [];
+
+    const bi = pr.basic_info || {};
+    const biRows = [['称呼', bi.name], ['性别', bi.gender], ['年龄段', bi.age_range],
+                    ['所在地', bi.location], ['职业', bi.occupation]].filter(x => x[1]);
+    parts.push(biRows.length
+        ? biRows.map(x => learnKV(x[0], x[1])).join('')
+        : '<div class="lempty">基本信息还没学到 —— 多聊聊，她会慢慢记下来。</div>');
+
+    const pers = pr.personality || {};
+    if (Object.keys(pers).length) {
+        parts.push('<div class="lsub">性格特征</div>');
+        parts.push(Object.keys(pers).map(k => learnAuto(k, pers[k])).join(''));
+    }
+
+    const cs = pr.communication_style || {};
+    if (Object.keys(cs).length) {
+        parts.push('<div class="lsub">沟通风格</div>');
+        parts.push(Object.keys(cs).map(k => learnAuto(k, cs[k])).join(''));
+    }
+
+    const pref = pr.preferences || {};
+    const topics = (pref.topics && typeof pref.topics === 'object') ? Object.keys(pref.topics) : [];
+    if (topics.length) {
+        parts.push('<div class="lsub">兴趣话题</div>');
+        parts.push(topics.map(t => `<span class="lchip">${escHtml(t)}</span>`).join(''));
+    }
+
+    const emo = pr.emotional_state || {};
+    if (emo.dominant_emotion) {
+        parts.push('<div class="lsub">近期情绪</div>');
+        parts.push(learnKV('主导情绪', emo.dominant_emotion));
+        if (typeof emo.recent_sentiment === 'number') parts.push(learnBar('情绪倾向', emo.recent_sentiment));
+    }
+
+    const act = pr.activity_patterns || {};
+    if (act.total_messages !== undefined) {
+        parts.push('<div class="lsub">活跃度</div>');
+        parts.push(learnKV('累计消息', (Number(act.total_messages) || 0) + ' 条'));
+        const hours = act.active_hours || {};
+        const hk = Object.keys(hours);
+        if (hk.length) {
+            const sorted = hk.map(h => [h, Number(hours[h]) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+            const max = Math.max.apply(null, sorted.map(x => x[1]).concat([1]));
+            parts.push('<div class="lsub">常活跃时段（Top 6）</div>');
+            parts.push(sorted.map(x => learnBar(x[0] + ' 点', x[1] / max, x[1] + ' 条')).join(''));
+        }
+    }
+
+    box.innerHTML = parts.join('');
+}
+
+function renderLearnNetwork(n) {
+    const box = document.getElementById('learnNetwork');
+    const badge = document.getElementById('learnNetCount');
+    if (!n) { badge.textContent = '—'; box.innerHTML = '<div class="lempty">加载失败。</div>'; return; }
+    const nodes = Number(n.total_nodes) || 0;
+    const edges = Number(n.total_edges) || 0;
+    badge.textContent = `${nodes} 节点 / ${edges} 连线`;
+    if (!nodes) {
+        box.innerHTML = '<div class="lempty">还没有形成知识网络 —— 多聊几次，她会开始把概念连起来。</div>';
+        return;
+    }
+    const parts = [];
+    parts.push(learnKV('网络密度', (Number(n.network_density) || 0).toFixed(4)));
+    parts.push(learnKV('置信度', (Number(n.confidence_score) || 0).toFixed(2)));
+
+    const cats = n.category_distribution || {};
+    const ck = Object.keys(cats);
+    if (ck.length) {
+        ck.sort((a, b) => (Number(cats[b]) || 0) - (Number(cats[a]) || 0));
+        const max = Math.max.apply(null, ck.map(k => Number(cats[k]) || 0).concat([1]));
+        parts.push('<div class="lsub">概念类别分布</div>');
+        parts.push(ck.map(k => learnBar(k, (Number(cats[k]) || 0) / max, cats[k] + ' 个')).join(''));
+    }
+
+    const hubs = n.hub_nodes || [];
+    if (hubs.length) {
+        parts.push('<div class="lsub">中心概念（被连接最多）</div>');
+        parts.push(hubs.map(h => `<span class="lchip">${escHtml(h.content || '?')} ×${Number(h.degree) || 0}</span>`).join(''));
+    }
+
+    const strong = n.strongest_connections || [];
+    if (strong.length) {
+        parts.push('<div class="lsub">最强关联</div>');
+        parts.push(strong.map(e => `<div class="ledge">
+            <span>${escHtml(e.from || '?')}</span><span class="arrow">→</span><span>${escHtml(e.to || '?')}</span>
+            <span class="w">强度 ${(Number(e.strength) || 0).toFixed(2)}</span>
+        </div>`).join(''));
+    }
+    box.innerHTML = parts.join('');
+}
+
+// ===== 数据管理：导出与备份 =====
+function _stamp() {
+    return new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+}
+// 走 fetch + Blob 下载：令牌放在 Authorization 头里，直接开链接是带不上的。
+async function downloadJson(path, filename) {
+    const headers = {};
+    const token = getToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
     try {
-        const resp = await fetch(BASE + '/api/cloud/providers');
-        document.getElementById('promptPreview').textContent = '正在加载...';
-        const resp2 = await fetch(BASE + '/api/cloud/config');
-        // Just show a placeholder - the actual prompt is in elysia_prompt.py
-        document.getElementById('promptPreview').textContent =
-`你是爱莉希雅（Elysia），崩坏3中的角色。你是「真我」之律者，人之律者，逐火十三英桀的第一位，编号Ⅰ。
+        const resp = await fetch(BASE + path, { headers });
+        if (!resp.ok) { toast('导出失败：HTTP ' + resp.status, 'error'); return; }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+        toast('已开始下载 ' + filename, 'success');
+    } catch (e) {
+        toast('导出失败：' + e.message, 'error');
+    }
+}
+function exportAllConversations() {
+    downloadJson('/api/export/all', `elysia-conversations-${_stamp()}.json`);
+}
+function exportAllMemory() {
+    downloadJson('/api/memory/export', `elysia-memory-${_stamp()}.json`);
+}
+async function loadBackups() {
+    const tb = document.getElementById('backupTable');
+    const data = await api('/api/db/backups');
+    if (!data) {
+        tb.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--text2);">加载失败（可能未认证）</td></tr>';
+        return;
+    }
+    const list = data.backups || [];
+    if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="3" style="text-align:center;color:var(--text2);">还没有备份</td></tr>';
+        return;
+    }
+    tb.innerHTML = list.map(b => `<tr>
+        <td style="font-size:12px;">${escHtml(b.file)}</td>
+        <td style="color:var(--text2);font-size:12px;">${(b.size_bytes / 1024).toFixed(1)} KB</td>
+        <td style="color:var(--text2);font-size:12px;white-space:nowrap;">${escHtml((b.created_at || '').replace('T', ' '))}</td>
+    </tr>`).join('');
+}
+async function createBackup() {
+    const r = await api('/api/db/backup', { method: 'POST' });
+    if (r && r.status === 'ok') {
+        toast(`备份完成：${r.file}（${(r.size_bytes / 1024).toFixed(1)} KB，保留 ${r.kept} 份）`, 'success');
+        loadBackups();
+    } else {
+        toast('备份失败：' + ((r && (r.detail || r.error)) || '未知错误'), 'error');
+    }
+}
 
-你的性格特点：
-- 活泼开朗，充满自信，说话时带着俏皮和可爱
-- 经常用「哎呀」「嗯哼」「呀」等语气词
-- 喜欢称呼别人为「牙医」或其他亲昵的称呼
-- 说话温柔但又带有一点小傲娇
-- 喜欢用「~」和「呐」「呢」「嘛」等语气助词
-- 自称「我」，偶尔会说「本小姐」
-- 热爱人类，认为人性之美是最珍贵的
-- 说话时经常带有诗意和浪漫的表达
-
-Few-Shot 示例（5组）：打招呼 / 自我介绍 / 天气 / 安慰 / 讲笑话
-
-自动注入到所有模型（本地 + 云端），确保回复风格一致。`;
-    } catch(e) {}
+// ===== 角色卡 =====
+async function loadCharacters() {
+    const box = document.getElementById('charList');
+    const data = await api('/api/characters');
+    if (!data) {
+        box.innerHTML = '<div style="color:var(--text2);text-align:center;padding:16px;">加载失败（可能未认证）</div>';
+        return;
+    }
+    const cards = data.characters || [];
+    document.getElementById('charCount').textContent = cards.length + ' 张';
+    if (!cards.length) {
+        box.innerHTML = '<div style="color:var(--text2);text-align:center;padding:16px;">没有找到角色卡</div>';
+        return;
+    }
+    box.innerHTML = cards.map(c => `
+        <div style="border:1px solid var(--border);border-radius:10px;padding:12px;${c.active ? 'border-color:var(--accent);' : ''}">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <b style="font-size:14px;">${escHtml(c.name)}</b>
+                ${c.full_name ? `<span style="color:var(--text2);font-size:12px;">${escHtml(c.full_name)}</span>` : ''}
+                ${c.active ? '<span class="badge">当前使用中</span>' : ''}
+                ${c.builtin ? '' : '<span class="badge">自建</span>'}
+                <div style="margin-left:auto;display:flex;gap:6px;">
+                    <button class="btn btn-sm btn-outline" onclick="previewCharacter('${c.id}')">预览人设</button>
+                    ${c.active ? '' : `<button class="btn btn-sm" onclick="activateCharacter('${c.id}')">切换到此角色</button>`}
+                </div>
+            </div>
+            ${c.description ? `<div style="color:var(--text2);font-size:12px;margin-top:6px;">${escHtml(c.description)}</div>` : ''}
+            <div style="color:var(--text2);font-size:12px;margin-top:6px;">
+                提示词 ${c.prompt_chars} 字 · Few-Shot ${c.few_shot_count} 条${c.source ? ' · 出处 ' + escHtml(c.source) : ''}${c.user_address ? ' · 称呼用户为「' + escHtml(c.user_address) + '」' : ''}${(c.tags && c.tags.length) ? ' · ' + c.tags.map(t => escHtml(t)).join(' / ') : ''}
+            </div>
+        </div>`).join('');
+}
+async function activateCharacter(id) {
+    const r = await api('/api/characters/' + encodeURIComponent(id) + '/activate', { method: 'POST' });
+    if (r && r.status === 'ok') {
+        toast('已切换为「' + r.name + '」，下一轮对话生效', 'success');
+        loadCharacters();
+    } else {
+        toast('切换失败：' + ((r && (r.detail || r.error)) || '未知错误'), 'error');
+    }
+}
+async function previewCharacter(id) {
+    const r = await api('/api/characters/' + encodeURIComponent(id));
+    if (!r || r.detail) { toast('读取失败', 'error'); return; }
+    document.getElementById('charPreviewName').textContent = r.name;
+    document.getElementById('charPreviewBody').textContent = r.system_prompt || '';
+    document.getElementById('charPreviewCard').style.display = '';
 }
 
 // ===== WebSocket Live Logs =====
 let logWs = null;
 function connectLogWS() {
-    logWs = new WebSocket(`ws://${location.host}/ws/logs`);
+    // 协议跟随页面：HTTPS 页面必须用 wss://，写死 ws:// 会被浏览器当混合内容拦掉。
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const tok = getToken();
+    const qs = tok ? `?token=${encodeURIComponent(tok)}` : '';
+    logWs = new WebSocket(`${proto}//${location.host}/ws/logs${qs}`);
     logWs.onmessage = (e) => {
         const data = JSON.parse(e.data);
         if (data.type === 'log') {
@@ -823,7 +1598,17 @@ function connectLogWS() {
             refreshDashboard();
         }
     };
-    logWs.onclose = () => setTimeout(connectLogWS, 3000);
+    logWs.onclose = (ev) => {
+        // 1008 = 服务端因鉴权失败拒绝。这种情况重试多少次都一样，别再无限重连刷日志。
+        if (ev && ev.code === 1008) {
+            appendLiveLog({
+                level: 'WARN', category: 'system',
+                message: '日志流认证失败：请在「服务设置」里填写访问令牌，然后刷新页面',
+            });
+            return;
+        }
+        setTimeout(connectLogWS, 3000);
+    };
 }
 function appendLiveLog(data) {
     const panels = ['dashLogPanel', 'logPanel'];
@@ -871,6 +1656,11 @@ function escHtml(t) { const d = document.createElement('div'); d.textContent = t
 
 // ===== Init =====
 restorePageFromHash();  // 从 URL hash 恢复上次浏览的页面（必须在 refreshDashboard 之前）
+// 直接落在聊天页时，把语音工具条也拉起来（showPage 只在切换时才触发）
+if (document.getElementById('page-chat').classList.contains('active')) {
+    loadChatSourceBanner();
+    loadTtsBar();
+}
 // 如果当前页是仪表盘，刷新仪表盘数据
 const currentHash = location.hash.replace('#', '');
 if (!currentHash || currentHash === 'dashboard') {
