@@ -26,9 +26,9 @@ Modelfile.lock
 # Cloudflare tunnel binary
 server/cloudflared-windows-amd64.exe
 
-# Website (standalone display page, not core project)
-website/
-$null
+# Website（独立静态展示站；后端不提供，但作为项目产物一并入库）
+# 如需排除，取消下面一行的注释即可
+# website/
 
 # Android
 android/.gradle/
