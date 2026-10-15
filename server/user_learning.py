@@ -20,15 +20,15 @@
             └──────────┘   └──────────────┘   └──────────────┘
 """
 import json
-import time
 import hashlib
 import re
-import asyncio
-from datetime import datetime, timedelta
-from pathlib import Path
+import threading
+from contextlib import contextmanager
+from datetime import datetime
 from collections import defaultdict
 
 from config import BASE_DIR
+from logger_service import logger
 
 
 # ===== 数据结构 =====
@@ -171,8 +171,10 @@ class UserLearningEngine:
                 r"我(?:是|属于)?\s*(\d{2})后",
             ],
             "gender": [
-                r"我是(?:男生?|男|女孩?|女|男人|女人)",
-                r"我(?:是|为)(?:男性|女性)",
+                # ⚠️ 必须带捕获组：_extract_personal_info 在没有捕获组时会退回
+                #    match.group(0)，也就是把"我是男生"整句存进 profile.gender。
+                r"我是\s*(男生|男孩|男|女孩子|女孩|女|男人|女人)",
+                r"我(?:是|为)\s*(男性|女性)",
             ],
             "location": [
                 r"我(?:住在|在|来自|家在)\s*([^\s，。！?？]{2,10})",
@@ -522,7 +524,13 @@ class UserLearningEngine:
     
     # ===== 个性化上下文生成 =====
     
-    def get_personalized_context(self, current_message: str = "", max_chars: int = 1000) -> str:
+    def get_personalized_context(self, current_message: str = "", max_chars: int = 1000,
+                                 device_id: str = "") -> str:
+        """获取个性化上下文（按设备隔离用户画像）"""
+        with self.device_scope(device_id):
+            return self._get_personalized_context_impl(current_message, max_chars)
+
+    def _get_personalized_context_impl(self, current_message: str = "", max_chars: int = 1000) -> str:
         """
         生成个性化上下文，注入到 AI 的 System Prompt 中
         
@@ -545,7 +553,7 @@ class UserLearningEngine:
             basic_info.append(f"职业: {profile.occupation}")
         
         if basic_info:
-            parts.append("[用户基本信息]\n" + "\n".join(basic_info))
+            parts.append("用户基本信息：\n" + "\n".join(basic_info))
         
         # 2. 性格特征
         personality = profile.personality
@@ -561,7 +569,7 @@ class UserLearningEngine:
             personality_desc.append("友善温和，容易相处")
         
         if personality_desc:
-            parts.append("[性格特点]\n" + "、".join(personality_desc))
+            parts.append("性格特点：\n" + "、".join(personality_desc))
         
         # 3. 沟通风格偏好
         style = profile.communication_style
@@ -579,14 +587,14 @@ class UserLearningEngine:
             style_desc.append("表达简洁")
         
         if style_desc:
-            parts.append("[沟通风格]\n" + "、".join(style_desc))
+            parts.append("沟通风格：\n" + "、".join(style_desc))
         
         # 4. 兴趣偏好
         topics = profile.preferences.get("topics", {})
         if topics:
             sorted_topics = sorted(topics.items(), key=lambda x: x[1], reverse=True)[:5]
             topic_str = "、".join([f"{t[0]}({t[1]}次)" for t in sorted_topics])
-            parts.append(f"[兴趣话题]\n{topic_str}")
+            parts.append(f"兴趣话题：\n{topic_str}")
         
         # 5. 偏好
         prefs = []
@@ -597,18 +605,18 @@ class UserLearningEngine:
             prefs.append("偏好详细回复")
         
         if prefs:
-            parts.append("[回复偏好]\n" + "、".join(prefs))
+            parts.append("回复偏好：\n" + "、".join(prefs))
         
         # 6. 情感状态
         emotion = profile.emotional_state
         if emotion.get("dominant_emotion") != "neutral":
-            parts.append(f"[近期情感]\n主导情绪: {emotion.get('dominant_emotion', 'neutral')}")
+            parts.append(f"近期情感：\n主导情绪: {emotion.get('dominant_emotion', 'neutral')}")
         
         # 7. 知识图谱摘要（与当前消息相关的高权重节点）
         relevant_nodes = self._get_relevant_nodes(current_message, max_nodes=8)
         if relevant_nodes:
             node_str = "\n".join([f"- {n['content']} (重要度:{n['weight']:.1f})" for n in relevant_nodes])
-            parts.append(f"[记忆网络中的关键信息]\n{node_str}")
+            parts.append(f"记忆中与当前话题相关的关键信息：\n{node_str}")
         
         # 合并并截断
         context = "\n\n".join(parts)
@@ -778,14 +786,14 @@ class UserLearningEngine:
                     data = json.load(f)
                 return UserProfile.from_dict(data)
             except Exception as e:
-                print(f"[UserLearning] 加载画像失败: {e}")
+                logger.error("learning", f"加载画像失败: {e}")
         return UserProfile()
     
     def reset_profile(self):
         """重置用户画像"""
         self.profile = UserProfile()
         self.save_profile()
-        print("[UserLearning] 用户画像已重置")
+        logger.info("learning", "用户画像已重置")
 
     # ================================================================
     #  高级功能：LLM 辅助分析、记忆衰减、多用户、摘要生成、反馈修正
@@ -840,13 +848,19 @@ class UserLearningEngine:
 - openness: 高分=聊新事物、创意话题；低分=保守、重复话题"""
         return prompt
 
-    def apply_llm_analysis(self, analysis: dict):
+    def apply_llm_analysis(self, analysis: dict, device_id: str = ""):
         """
-        应用 LLM 分析结果到用户画像
-        
+        应用 LLM 分析结果到用户画像（按设备隔离）
+
         Args:
             analysis: LLM 返回的分析结果字典
+            device_id: 目标设备，空则沿用当前设备
         """
+        with self.device_scope(device_id):
+            return self._apply_llm_analysis_impl(analysis)
+
+    def _apply_llm_analysis_impl(self, analysis: dict):
+        """应用 LLM 分析结果（内部实现，调用前需已切换到目标设备）"""
         # 1. 更新性格特征（与现有值做加权平均）
         traits = analysis.get("personality_traits", {})
         if traits:
@@ -890,7 +904,7 @@ class UserLearningEngine:
 
         # 保存
         self.save_profile()
-        print(f"[UserLearning] LLM 分析已应用: 性格更新={bool(traits)}, 兴趣={len(analysis.get('interests', []))}个")
+        logger.info("learning", f"LLM 分析已应用: 性格更新={bool(traits)}, 兴趣={len(analysis.get('interests', []))}个")
 
     # ----- 2. 记忆衰减机制 -----
 
@@ -934,7 +948,7 @@ class UserLearningEngine:
 
         if decayed_count > 0:
             self.save_profile()
-            print(f"[UserLearning] 记忆衰减: {decayed_count} 个节点权重已衰减")
+            logger.info("learning", f"记忆衰减: {decayed_count} 个节点权重已衰减")
 
         return decayed_count
 
@@ -961,9 +975,56 @@ class UserLearningEngine:
         self._init_patterns()
         
         # 对话缓冲区（用于 LLM 分析）
-        self._message_buffer: list = []
+        # 按设备隔离：之前是全局单列表，多设备场景下会把不同用户的对话
+        # 混在一起送去做 LLM 分析，导致画像串号。
+        self._message_buffers: dict[str, list] = {}
         self._buffer_size = 10  # 每 10 条消息触发一次 LLM 分析
         self._llm_pending: bool = False  # 是否有待处理的 LLM 分析请求
+
+        # 设备切换锁：use_device() 会改动 self.profile，
+        # 必须串行化，否则并发请求会把用户 A 的消息记到用户 B 头上。
+        self._device_lock = threading.RLock()
+
+    @property
+    def _message_buffer(self) -> list:
+        """当前设备的消息缓冲区"""
+        return self._message_buffers.setdefault(self._current_device, [])
+
+    def use_device(self, device_id: str) -> None:
+        """把引擎切换到指定设备的画像（线程安全）。
+
+        这是多用户支持真正被接上的入口：之前 set_device() 定义了却全项目零调用，
+        导致所有设备共用同一个 profile。
+        为避免每条消息都写盘，这里只在内存缓存里切换，落盘交给 save_profile 的周期逻辑。
+        """
+        device_id = device_id or "default"
+        if device_id == self._current_device:
+            return
+        with self._device_lock:
+            if device_id == self._current_device:
+                return
+            self._current_device = device_id
+            if device_id in self._profiles:
+                self.profile = self._profiles[device_id]
+            else:
+                device_file = self.data_dir / f"profile_{device_id}.json"
+                if device_file.exists():
+                    try:
+                        with open(device_file, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                        self.profile = UserProfile.from_dict(data)
+                    except Exception:
+                        self.profile = UserProfile()
+                else:
+                    self.profile = UserProfile()
+                self._profiles[device_id] = self.profile
+
+    @contextmanager
+    def device_scope(self, device_id: str):
+        """在指定设备的画像上下文内执行一段逻辑"""
+        with self._device_lock:
+            self.use_device(device_id)
+            yield
 
     def set_device(self, device_id: str):
         """切换当前设备/用户"""
@@ -1000,7 +1061,7 @@ class UserLearningEngine:
             # 保存到内存缓存
             self._profiles[self._current_device] = self.profile
         except Exception as e:
-            print(f"[UserLearning] 保存画像失败: {e}")
+            logger.error("learning", f"保存画像失败: {e}")
 
     # ----- 4. 对话摘要自动生成 -----
 
@@ -1035,11 +1096,12 @@ class UserLearningEngine:
         return summary_prompt
 
     def add_to_buffer(self, role: str, content: str):
-        """添加消息到缓冲区"""
-        self._message_buffer.append({"role": role, "content": content})
-        # 保持缓冲区大小
-        if len(self._message_buffer) > 30:
-            self._message_buffer = self._message_buffer[-20:]
+        """添加消息到当前设备的缓冲区"""
+        buf = self._message_buffer
+        buf.append({"role": role, "content": content})
+        # 保持缓冲区大小（原地截断，_message_buffer 是只读属性不能整体赋值）
+        if len(buf) > 30:
+            del buf[:-20]
 
     def clear_buffer(self):
         """清空消息缓冲区"""
@@ -1054,86 +1116,91 @@ class UserLearningEngine:
         当用户说"不是XX，是YY"时，修正知识图谱中的错误节点
         """
         # 检测修正模式（必须同时匹配"错误内容"和"正确内容"）
+        # 收紧说明：原模式 `不是(.{1,20})，是(.{1,20})` 会把
+        # "不是我不想，是真的没时间" 判成"把 我不想 改成 真的没时间"，
+        # 从而篡改知识图谱。这里统一要求第一人称 + 更短的内容片段。
         correction_patterns = [
-            r"不是(.{1,20})，(?:是|而是)(.{1,20})",
-            r"(.{1,20})不对，(?:应该是|其实是)(.{1,20})",
-            r"我说的(?:不是|错了)(.{1,20})(?:，|，)(?:是)(.{1,20})",
-            r"更正[：:]?\s*(.{1,20})(?:→|->|是)(.{1,20})",
+            r"我(?:说的)?不是([^，,。！？]{1,10})[，,]\s*(?:而)?是([^，,。！？]{1,10})",
+            r"我[^，,。！？]{0,8}不对[，,]\s*(?:应该|其实)是([^，,。！？]{1,10})",
+            r"(?:更正|纠正|订正|修正)[：:]?\s*([^，,。！？]{1,10})\s*(?:→|->|是)\s*([^，,。！？]{1,10})",
         ]
 
         for pattern in correction_patterns:
             match = re.search(pattern, correction)
-            if match:
-                wrong = match.group(1).strip()
-                right = match.group(2).strip()
-                
-                # 过滤太短或无效的匹配
-                if len(wrong) < 1 or len(right) < 1:
-                    continue
+            if not match or (match.lastindex or 0) < 2:
+                continue
+            wrong = (match.group(1) or "").strip()
+            right = (match.group(2) or "").strip()
 
-                # 在知识图谱中查找包含错误信息的节点
-                nodes = self.profile.knowledge_graph.get("nodes", {})
-                edges = self.profile.knowledge_graph.get("edges", {})
-                corrected = False
-                nodes_to_rekey = []
-                
-                for node_id, node in nodes.items():
-                    if wrong in node.get("content", ""):
-                        # 修正节点内容
-                        new_content = node["content"].replace(wrong, right)
-                        node["content"] = new_content
-                        node["weight"] = min(node["weight"] + 0.2, 1.0)
-                        node["last_accessed"] = datetime.now().isoformat()
-                        node["corrected"] = True
-                        corrected = True
-                        
-                        # 重新生成节点 ID（因为 ID 基于 category+content）
-                        new_id = hashlib.md5(f"{node['category']}_{new_content}".encode()).hexdigest()[:12]
-                        if new_id != node_id:
-                            nodes_to_rekey.append((node_id, new_id))
-                        
-                        print(f"[UserLearning] 知识修正: '{wrong}' → '{right}'")
-                
-                # 重新映射节点 ID（修复修正后 ID 不匹配问题）
-                for old_id, new_id in nodes_to_rekey:
-                    if new_id not in nodes:
-                        nodes[new_id] = nodes.pop(old_id)
-                        # 更新边中的引用
-                        for edge in edges.values():
-                            if edge.get("from") == old_id:
-                                edge["from"] = new_id
-                            if edge.get("to") == old_id:
-                                edge["to"] = new_id
+            # 过滤太短或无效的匹配（单字替换极易误伤其他节点内容）
+            if len(wrong) < 2 or len(right) < 1:
+                continue
 
-                # 如果是个人信息修正
-                if hasattr(self.profile, "name") and wrong == self.profile.name:
-                    self.profile.name = right
+            # 在知识图谱中查找包含错误信息的节点
+            nodes = self.profile.knowledge_graph.get("nodes", {})
+            edges = self.profile.knowledge_graph.get("edges", {})
+            corrected = False
+            nodes_to_rekey = []
+
+            for node_id, node in nodes.items():
+                if wrong in node.get("content", ""):
+                    # 修正节点内容
+                    new_content = node["content"].replace(wrong, right)
+                    node["content"] = new_content
+                    node["weight"] = min(node["weight"] + 0.2, 1.0)
+                    node["last_accessed"] = datetime.now().isoformat()
+                    node["corrected"] = True
                     corrected = True
-                
-                # 修正成功则清空缓冲区（避免重复触发）
-                if corrected:
-                    self.clear_buffer()
-                break
+
+                    # 重新生成节点 ID（因为 ID 基于 category+content）
+                    new_id = hashlib.md5(f"{node['category']}_{new_content}".encode()).hexdigest()[:12]
+                    if new_id != node_id:
+                        nodes_to_rekey.append((node_id, new_id))
+
+                    logger.info("learning", f"知识修正: '{wrong}' → '{right}'")
+
+            # 重新映射节点 ID（修复修正后 ID 不匹配问题）
+            for old_id, new_id in nodes_to_rekey:
+                if new_id not in nodes:
+                    nodes[new_id] = nodes.pop(old_id)
+                    # 更新边中的引用
+                    for edge in edges.values():
+                        if edge.get("from") == old_id:
+                            edge["from"] = new_id
+                        if edge.get("to") == old_id:
+                            edge["to"] = new_id
+
+            # 如果是个人信息修正
+            if hasattr(self.profile, "name") and wrong == self.profile.name:
+                self.profile.name = right
+                corrected = True
+
+            # 修正成功则清空缓冲区（避免重复触发）
+            if corrected:
+                self.clear_buffer()
+            break
 
     def detect_correction(self, user_message: str) -> bool:
         """
-        检测用户消息是否包含纠正信息
-        
-        使用更严格的模式匹配，减少误判：
-        必须同时包含"否定词"和"修正模式"（如"不是X，是Y"）
+        检测用户消息是否包含"纠正之前说过的话"的意图
+
+        早期版本用的是 `不是.{1,20}[，,].{1,20}` 这类极宽松的模式，
+        结果"不是我不想，是真的没时间"这种日常表达也会被判成纠正，
+        进而去改写知识图谱，属于"误伤用户记忆"。
+        这里收紧为：必须出现**明确的纠正动词**，或者**第一人称 + 极短的否定-修正对**。
         """
-        # 先用完整模式匹配，避免简单关键词误判
         correction_patterns = [
-            r"不是.{1,20}[，,].{1,20}",
-            r".{1,20}不对[，,].{1,20}",
-            r"我说的(?:不是|错了).{1,20}",
-            r"更正[：:].{1,20}",
-            r"纠正[：:].{1,20}",
-            r".{1,20}其实是.{1,20}",
-            r".{1,20}应该是.{1,20}",
+            # 1) 明确的纠正动作
+            r"(?:更正|纠正|订正|修正)[：:，,]?\s*\S",
             r"我之前说错了",
-            r"更正一下[：:]?.{1,20}",
-            r"改一下[：:]?.{1,20}",
+            r"我(?:刚才)?说错(?:了|啦)",
+            r"我说的不是",
+            r"我(?:之前)?(?:说的|记)错了",
+            # 2) "我(说的)不是A，是B"：限定第一人称 + A 很短（≤10字），
+            #    避免把"不是我不想，是真的没时间"这类句子误判
+            r"我(?:说的)?不是[^，,。！？]{1,10}[，,]\s*(?:而)?是",
+            # 3) "X 不对，应该是 Y"，X 必须紧跟在第一人称之后
+            r"我[^，,。！？]{0,8}不对[，,]\s*(?:应该|其实)是",
         ]
         return any(re.search(pattern, user_message) for pattern in correction_patterns)
 
@@ -1162,7 +1229,7 @@ class UserLearningEngine:
             for eid in edges_to_remove:
                 del edges[eid]
             
-            print(f"[UserLearning] 知识图谱修剪: 删除 {len(remove_ids)} 个节点, {len(edges_to_remove)} 条边")
+            logger.info("learning", f"知识图谱修剪: 删除 {len(remove_ids)} 个节点, {len(edges_to_remove)} 条边")
         
         # 修剪边
         if len(edges) > self.MAX_EDGES:
@@ -1170,11 +1237,20 @@ class UserLearningEngine:
             keep_edges = dict(sorted_edges[:self.MAX_EDGES])
             removed = len(edges) - len(keep_edges)
             self.profile.knowledge_graph["edges"] = keep_edges
-            print(f"[UserLearning] 边修剪: 删除 {removed} 条弱连接")
+            logger.info("learning", f"边修剪: 删除 {removed} 条弱连接")
 
     # ----- 7. 增强的 learn_from_message（修复所有缺陷） -----
 
-    def learn_from_message(self, user_message: str, ai_response: str = "", session_id: str = ""):
+    def learn_from_message(self, user_message: str, ai_response: str = "",
+                           session_id: str = "", device_id: str = ""):
+        """从一条对话中学习（按设备隔离用户画像）。
+
+        device_id 为空时沿用当前设备（兼容旧调用）。
+        """
+        with self.device_scope(device_id):
+            return self._learn_from_message_impl(user_message, ai_response, session_id)
+
+    def _learn_from_message_impl(self, user_message: str, ai_response: str = "", session_id: str = ""):
         """
         从一条对话中学习（增强版 v2）
         
@@ -1203,7 +1279,7 @@ class UserLearningEngine:
                 self._apply_correction(user_message)
                 result["detected_correction"] = True
         except Exception as e:
-            print(f"[UserLearning] 纠正检测异常: {e}")
+            logger.error("learning", f"纠正检测异常: {e}")
 
         # 规则引擎分析（每步独立 try-except）
         for step_name, step_fn in [
@@ -1217,13 +1293,13 @@ class UserLearningEngine:
             try:
                 step_fn()
             except Exception as e:
-                print(f"[UserLearning] {step_name}分析异常: {e}")
+                logger.error("learning", f"{step_name}分析异常: {e}")
 
         if ai_response:
             try:
                 self._analyze_response_preference(user_message, ai_response)
             except Exception as e:
-                print(f"[UserLearning] 回复偏好分析异常: {e}")
+                logger.error("learning", f"回复偏好分析异常: {e}")
 
         # 更新学习元数据
         self.profile.learning_meta["last_active"] = now.isoformat()
@@ -1240,7 +1316,7 @@ class UserLearningEngine:
             try:
                 self.save_profile()
             except Exception as e:
-                print(f"[UserLearning] 保存异常: {e}")
+                logger.error("learning", f"保存异常: {e}")
 
         # 每 50 次执行记忆衰减 + 知识图谱修剪
         if sessions % 50 == 0:
@@ -1248,7 +1324,7 @@ class UserLearningEngine:
                 self.apply_memory_decay()
                 self._prune_knowledge_graph()
             except Exception as e:
-                print(f"[UserLearning] 衰减/修剪异常: {e}")
+                logger.error("learning", f"衰减/修剪异常: {e}")
 
         # 检查是否需要 LLM 深度分析（使用 _llm_pending 防止重复触发）
         if len(self._message_buffer) >= self._buffer_size and not self._llm_pending:
