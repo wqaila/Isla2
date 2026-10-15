@@ -58,7 +58,7 @@ if not exist "venv\Scripts\python.exe" (
 REM ===== 4. 安装依赖 =====
 echo [INFO] 检查并安装依赖...
 set PYTHONUTF8=1
-venv\Scripts\pip.exe install -r requirements.txt --quiet --disable-pip-version-check
+venv\Scripts\python.exe -m pip install -r requirements.txt --quiet --disable-pip-version-check
 echo [INFO] 依赖检查完成！
 echo.
 

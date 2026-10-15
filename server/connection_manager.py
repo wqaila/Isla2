@@ -2,11 +2,9 @@
 WebSocket 连接管理器
 管理所有客户端的 WebSocket 连接
 """
-import json
-import asyncio
 from datetime import datetime
 from fastapi import WebSocket
-from config import HEARTBEAT_INTERVAL
+from config import HEARTBEAT_INTERVAL, MAX_CONNECTIONS
 
 
 class ConnectionManager:
@@ -84,6 +82,38 @@ class ConnectionManager:
     def get_active_count(self) -> int:
         """获取活跃连接数"""
         return len(self.active_connections)
+
+    def get_stats(self) -> dict:
+        """获取连接统计。
+
+        ⚠️ main.py 的 /api/health/detailed 一直在调用本方法，
+        但此前类里根本没有实现，该接口必定抛 AttributeError。
+        """
+        now = datetime.now()
+        idle_seconds = []
+        for info in self.active_connections.values():
+            last = info.get("last_active")
+            if not last:
+                continue
+            try:
+                idle_seconds.append((now - datetime.fromisoformat(last)).total_seconds())
+            except (ValueError, TypeError):
+                continue
+
+        return {
+            "active": len(self.active_connections),
+            "max": MAX_CONNECTIONS,
+            "log_observers": len(self.log_observers),
+            "idle_avg_seconds": round(sum(idle_seconds) / len(idle_seconds), 1) if idle_seconds else 0,
+            "heartbeat_interval": HEARTBEAT_INTERVAL,
+            "devices": [
+                {
+                    "device_id": info.get("device_id", ""),
+                    "device_name": info.get("device_name", ""),
+                }
+                for info in self.active_connections.values()
+            ],
+        }
 
     def get_active_list(self) -> list:
         """获取所有活跃连接信息"""
