@@ -7,7 +7,21 @@ import time
 import re
 from collections import Counter
 import httpx
-from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT
+from config import OLLAMA_BASE_URL, OLLAMA_MODEL, REQUEST_TIMEOUT, runtime
+from retry import retry_async
+from logger_service import logger
+
+
+def _retry_attempts() -> int:
+    """模型调用的重试次数（含首次），可运行时配置"""
+    try:
+        return max(1, int(runtime("model_retry_attempts", 3)))
+    except Exception:
+        return 3
+
+
+def _on_retry_log(attempt: int, total: int, delay: float, exc: Exception) -> None:
+    logger.warning("ollama", f"第 {attempt}/{total - 1} 次重试，{delay:.1f}s 后重来（{type(exc).__name__}）")
 
 
 # ===== 生成参数配置（平衡创意与防重复） =====
@@ -22,29 +36,49 @@ GENERATION_OPTIONS = {
     "mirostat": 2,
     "mirostat_tau": 4.5,         # 3.0→4.5 提升输出多样性
     "mirostat_eta": 0.1,
-    "num_ctx": 2048,
+    # 上下文窗口。
+    # 之前是 2048，但每次请求要装：人设 System Prompt + 8 组 Few-Shot + RAG 记忆
+    # (≤800字) + 用户画像(≤600字) + 情绪/时间上下文 + 最多 20 条历史，
+    # 2048 根本装不下，Ollama 会静默截断，而 System Prompt 排在消息列表最前面，
+    # 往往最先被丢掉 —— 人设直接崩坏。4096 才能容纳上述内容。
+    "num_ctx": 4096,
 }
 
 # 安全硬限制：最大输出字符数（作为最后防线）
-# FIX #11: 从 400 提升到 800，与动态 num_predict 最大 350 tokens (约 500-700 字符) 匹配
-MAX_OUTPUT_CHARS = 800
+# 注意：这是"防跑飞"的兜底阈值，故意设得比人设要求的 150 字宽松，
+# 避免在句子中间生硬切断；正常情况下由 num_predict 控制长度。
+MAX_OUTPUT_CHARS = 400
+
+# 中文 1 token ≈ 1.5 个字符（保守估计）
+_CHARS_PER_TOKEN = 1.5
 
 # ===== 动态回复长度映射 =====
+# 目标长度与人设 System Prompt 里声明的字数要求保持一致：
+#   普通问候 15-30 字 / 日常聊天 30-60 字 / 复杂问题 最多 120 字
+# 这里按"目标字数"反推 num_predict，保证模型被约束在同一个尺度上，
+# 而不是"提示词说最多100字、采样参数却允许生成 350 token（约500字）"。
 def _calc_dynamic_num_predict(user_msg_len: int) -> int:
     """
     根据用户消息长度动态计算 num_predict（最大生成 token 数）
-    中文 1 token ≈ 1.5-2 个字符
+
+    映射关系（目标字数 → token 数，含少量余量）：
+        短问候   ~35 字  → 33 token
+        短句     ~70 字  → 57 token
+        普通对话 ~120 字 → 90 token
+        长问题   ~150 字 → 110 token
+        超长输入 ~200 字 → 143 token
     """
     if user_msg_len <= 5:
-        return 30       # "你好" → 约20字简短回复
+        target_chars = 35
     elif user_msg_len <= 15:
-        return 60       # 短句 → 约40字
+        target_chars = 70
     elif user_msg_len <= 50:
-        return 120      # 普通对话 → 约80字
+        target_chars = 120
     elif user_msg_len <= 150:
-        return 200      # 长问题 → 约140字
+        target_chars = 150
     else:
-        return 350      # 超长输入 → 约250字
+        target_chars = 200
+    return int(target_chars / _CHARS_PER_TOKEN) + 10
 
 STOP_SEQUENCES = [
     "<|eot_id|>",
@@ -175,17 +209,32 @@ class OllamaClient:
                 read=float(REQUEST_TIMEOUT),
                 write=30.0,
                 pool=10.0,
-            )
+            ),
+            # ⚠️ 必须关掉 trust_env：httpx 默认会读取系统代理环境变量
+            # （HTTP_PROXY / HTTPS_PROXY / ALL_PROXY），而 Ollama 是**本机**服务，
+            # 走代理只会被拦掉。实测：开着代理时 /api/tags 和 /api/chat 全部返回
+            # 502，报错信息还是 "Ollama API 返回 502"，完全看不出是代理问题。
+            # 用户只要开了全局代理/VPN，本地推理就整个不可用。
+            # 局域网里跑 Ollama（如指向另一台机器）同样不该绕代理。
+            trust_env=False,
         )
 
     async def close(self):
         """关闭客户端连接池"""
         await self._client.aclose()
 
-    async def check_status(self) -> dict:
-        """检查 Ollama 服务状态"""
+    async def check_status(self, attempts: int = 1) -> dict:
+        """检查 Ollama 服务状态。
+
+        attempts 默认 1 —— 因为它同时被健康探针（/health）调用，探针必须快速
+        返回，不能在 Ollama 挂掉时还退避重试好几秒。需要"等 Ollama 起来"的
+        场景（服务启动、自动路由）显式传更大的值。
+        """
         try:
-            resp = await self._client.get(f"{self.base_url}/api/tags")
+            resp = await retry_async(
+                self._client.get, f"{self.base_url}/api/tags",
+                attempts=attempts, on_retry=_on_retry_log,
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 models = [m["name"] for m in data.get("models", [])]
@@ -204,11 +253,12 @@ class OllamaClient:
             return {"status": "offline", "error": str(e)}
 
     async def get_model_info(self) -> dict:
-        """获取模型详细信息"""
+        """获取模型详细信息（带重试）"""
         try:
-            resp = await self._client.post(
-                f"{self.base_url}/api/show",
+            resp = await retry_async(
+                self._client.post, f"{self.base_url}/api/show",
                 json={"name": self.model},
+                attempts=_retry_attempts(), on_retry=_on_retry_log,
             )
             if resp.status_code == 200:
                 return resp.json()
@@ -216,13 +266,19 @@ class OllamaClient:
         except Exception as e:
             return {"error": str(e)}
 
-    async def chat(self, messages: list, stream: bool = False):
+    async def chat(self, messages: list, stream: bool = False,
+                   model: str | None = None, options_override: dict | None = None):
         """
         发送聊天请求
 
         Args:
             messages: 消息列表 [{"role": "user", "content": "..."}]
             stream: 是否流式返回
+            model: 临时指定模型；默认用 self.model（聊天模型）。
+                   会话摘要会传通用模型 —— 人设 LoRA 做摘要会编造细节。
+            options_override: 覆盖默认生成参数。默认那套是为"有创意的角色扮演"
+                   调的（temperature 0.7 + mirostat tau 4.5 专门追求多样性），
+                   摘要这类**要求忠实**的任务必须传自己的参数。
 
         Yields (流式) 或 Returns (非流式):
             {"content": "...", "done": bool, "tokens_per_sec": float}
@@ -237,9 +293,13 @@ class OllamaClient:
 
         options = GENERATION_OPTIONS.copy()
         options["num_predict"] = dynamic_num_predict
+        # 允许通过运行时配置调整上下文窗口（显存/内存吃紧时可以调小）
+        options["num_ctx"] = int(runtime("num_ctx", GENERATION_OPTIONS["num_ctx"]))
+        if options_override:
+            options.update(options_override)
 
         payload = {
-            "model": self.model,
+            "model": model or self.model,
             "messages": messages,
             "stream": stream,
             "options": options,
@@ -251,15 +311,35 @@ class OllamaClient:
         full_content = ""
         total_tokens = 0
         repetition_detected = False
+        # 已经通过 yield 发给客户端的字符数。
+        # 流式协议只能追加、不能撤回，所以任何"截断"都必须以 sent_len 为基准
+        # 只补发增量，否则会把已经发过的内容重复发一遍。
+        sent_len = 0
 
         if stream:
             # 流式请求
             try:
-                async with self._client.stream(
-                    "POST",
-                    f"{self.base_url}/api/chat",
-                    json=payload,
-                ) as resp:
+                # 建连阶段可重试：Ollama 未启动/正在启动时会 ConnectError，
+                # 多试几次往往就能连上；5xx（服务未就绪）也一并重试。
+                # 注意：开始吐字之后（sent_len > 0）绝不能重试——流式协议只能追加，
+                # 重试会把已经发给客户端的内容再发一遍。
+                _req = self._client.build_request(
+                    "POST", f"{self.base_url}/api/chat", json=payload)
+
+                async def _open_stream():
+                    r = await self._client.send(_req, stream=True)
+                    if r.status_code >= 500:
+                        # 先把失败的响应关掉再抛，避免连接泄漏
+                        await r.aclose()
+                        raise httpx.HTTPStatusError(
+                            f"HTTP {r.status_code}", request=_req, response=r)
+                    return r
+
+                resp = await retry_async(
+                    _open_stream,
+                    attempts=_retry_attempts(), on_retry=_on_retry_log,
+                )
+                try:
                     if resp.status_code != 200:
                         error_body = ""
                         async for chunk in resp.aiter_text():
@@ -294,16 +374,17 @@ class OllamaClient:
                             # 硬限制：超过最大字符数直接截断
                             if len(full_content) > MAX_OUTPUT_CHARS:
                                 truncated = _truncate_at_repetition(full_content[:MAX_OUTPUT_CHARS])
-                                if len(truncated) < len(full_content):
-                                    remaining = truncated[len(full_content) - len(content):]
-                                    if remaining:
-                                        yield {
-                                            "content": remaining,
-                                            "done": False,
-                                            "tokens_per_sec": 0,
-                                            "total_tokens": 0,
-                                            "response_time_ms": 0,
-                                        }
+                                # 只补发"客户端还没收到、但截断后仍应保留"的那一段
+                                if len(truncated) > sent_len:
+                                    remaining = truncated[sent_len:]
+                                    yield {
+                                        "content": remaining,
+                                        "done": False,
+                                        "tokens_per_sec": 0,
+                                        "total_tokens": 0,
+                                        "response_time_ms": 0,
+                                    }
+                                    sent_len = len(truncated)
                                 response_time = int((time.time() - start_time) * 1000)
                                 yield {
                                     "content": "",
@@ -320,8 +401,8 @@ class OllamaClient:
                                     repetition_detected = True
                                     truncated = _truncate_at_repetition(full_content)
                                     if len(truncated) < len(full_content):
-                                        remaining = truncated[len(full_content) - len(content):]
-                                        if remaining:
+                                        if len(truncated) > sent_len:
+                                            remaining = truncated[sent_len:]
                                             yield {
                                                 "content": remaining,
                                                 "done": False,
@@ -329,6 +410,7 @@ class OllamaClient:
                                                 "total_tokens": 0,
                                                 "response_time_ms": 0,
                                             }
+                                            sent_len = len(truncated)
                                         response_time = int((time.time() - start_time) * 1000)
                                         yield {
                                             "content": "",
@@ -352,20 +434,21 @@ class OllamaClient:
                                     "total_tokens": 0,
                                     "response_time_ms": 0,
                                 }
+                                sent_len += len(content)
 
-                            # 最终重复检测和截断
+                            # 最终重复检测。
+                            # 注意：走到这里内容已经流式发给了客户端，协议上无法"撤回"，
+                            # 所以这里只记录告警并正常收尾。
+                            # （原实现会把整段 truncated 当成新内容再 yield 一次，
+                            #   导致客户端看到回复重复一整遍。）
                             if not repetition_detected and _detect_repetition(full_content):
                                 truncated = _truncate_at_repetition(full_content)
-                                if len(truncated) < len(full_content):
-                                    diff = truncated
-                                    yield {
-                                        "content": diff,
-                                        "done": True,
-                                        "tokens_per_sec": 0,
-                                        "total_tokens": total_tokens,
-                                        "response_time_ms": response_time,
-                                    }
-                                    return
+                                logger.warning(
+                                    "ollama",
+                                    f"检测到重复输出：已生成 {len(full_content)} 字符，"
+                                    f"理想截断点 {len(truncated)} 字符"
+                                    f"（内容已流式发送，无法回撤，仅记录告警）",
+                                )
 
                             tps = total_tokens / (response_time / 1000) if response_time > 0 else 0
                             yield {
@@ -385,6 +468,9 @@ class OllamaClient:
                             "total_tokens": 0,
                             "response_time_ms": 0,
                         }
+                        sent_len += len(content)
+                finally:
+                    await resp.aclose()
 
             except httpx.ReadTimeout:
                 yield _make_error_response("[错误] Ollama 响应超时，模型可能正在加载中", start_time)
@@ -395,9 +481,10 @@ class OllamaClient:
         else:
             # 非流式请求
             try:
-                resp = await self._client.post(
-                    f"{self.base_url}/api/chat",
+                resp = await retry_async(
+                    self._client.post, f"{self.base_url}/api/chat",
                     json=payload,
+                    attempts=_retry_attempts(), on_retry=_on_retry_log,
                 )
                 response_time = int((time.time() - start_time) * 1000)
 
