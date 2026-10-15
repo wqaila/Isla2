@@ -53,6 +53,7 @@ fun SettingsScreen(
     var autoConnect by remember(config) { mutableStateOf(config.autoConnect) }
     var usePublicUrl by remember(config) { mutableStateOf(config.usePublicUrl) }
     var publicUrl by remember(config) { mutableStateOf(config.publicUrl) }
+    var accessToken by remember(config) { mutableStateOf(config.accessToken) }
 
     // 验证状态
     var ipError by remember { mutableStateOf<String?>(null) }
@@ -75,6 +76,11 @@ fun SettingsScreen(
         val ipPattern = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
         if (!ipPattern.matches(trimmed)) {
             ipError = "IP 格式不正确 (如 192.168.1.100)"
+            return false
+        }
+        // 每段必须在 0-255 之间：否则 999.999.999.999 也能过校验，连接时才报错
+        if (trimmed.split(".").any { (it.toIntOrNull() ?: 256) > 255 }) {
+            ipError = "IP 每段取值范围 0-255"
             return false
         }
         ipError = null
@@ -110,13 +116,16 @@ fun SettingsScreen(
         connectionType = connectionType,
         autoConnect = autoConnect,
         usePublicUrl = usePublicUrl,
-        publicUrl = publicUrl.trim()
+        publicUrl = publicUrl.trim(),
+        accessToken = accessToken.trim()
     )
 
-    fun doSave() {
-        if (!validateIp() || !validatePort() || !validateUrl()) return
+    /** 保存配置；校验失败返回 false（调用方据此决定要不要继续连接） */
+    fun doSave(): Boolean {
+        if (!validateIp() || !validatePort() || !validateUrl()) return false
         onSave(buildConfig())
         showSaveSuccess = true
+        return true
     }
 
     fun doTest() {
@@ -321,6 +330,27 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                // 访问令牌：服务端设置了 api_token 后，WebSocket 也必须带令牌，
+                // 否则连接会被服务端拒绝（403 / close 1008）。留空 = 服务端未启用认证。
+                OutlinedTextField(
+                    value = accessToken,
+                    onValueChange = { accessToken = it },
+                    label = { Text("访问令牌（可选）", color = TextSecondary) },
+                    placeholder = {
+                        Text(
+                            "与服务端 /api/config 里的 api_token 保持一致",
+                            color = TextSecondary.copy(alpha = 0.35f)
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Lock, null, tint = ElysiaPink)
+                    },
+                    colors = fieldColors(focusColor = ElysiaPink),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
             }
 
             // ===== 连接方式 =====
@@ -475,11 +505,13 @@ fun SettingsScreen(
                 // 连接/断开按钮
                 Button(
                     onClick = {
-                        doSave()
-                        if (connectionState == ConnectionState.CONNECTED) {
-                            onDisconnect()
-                        } else {
-                            onConnect()
+                        // 校验不通过时不要继续连接：否则会拿旧配置去连并直接跳回聊天页
+                        if (doSave()) {
+                            if (connectionState == ConnectionState.CONNECTED) {
+                                onDisconnect()
+                            } else {
+                                onConnect()
+                            }
                         }
                     },
                     modifier = Modifier.weight(1f),
