@@ -5,7 +5,7 @@
 ## 项目结构
 
 ```
-d:\zjy9\
+zjy9/                               # 实际路径：D:\xiangmudaima\zjy9\
 ├── server/                         # PC 端后端服务
 │   ├── main.py                     # FastAPI 主入口（REST API + WebSocket + 管理面板）
 │   ├── config.py                   # 服务配置（端口、Ollama、云端 API、记忆后端等）
@@ -19,6 +19,10 @@ d:\zjy9\
 │   ├── config_persistence.py       # 运行时配置持久化（JSON 文件）
 │   ├── connection_manager.py       # WebSocket 连接管理器
 │   ├── logger_service.py           # 统一日志服务（控制台 + 数据库 + WebSocket）
+│   ├── tts/                        # 语音合成（Controller + Adapter，引擎可插拔）
+│   │   ├── base.py                 #   引擎接口 TTSEngine / AudioResult
+│   │   ├── controller.py           #   选引擎 · 失败降级 · 音频缓存
+│   │   └── adapters/               #   各引擎实现（edge-tts / Windows SAPI）
 │   ├── requirements.txt            # Python 依赖
 │   ├── start.bat                   # Windows 一键启动脚本
 │   ├── start_tunnel.bat            # Cloudflare Tunnel 公网隧道启动脚本
@@ -273,7 +277,8 @@ ollama create elysia-lora -f Modelfile
 
 ### 4. 硬字符限制（最后防线）
 
-无论是否检测到重复，输出超过 **500 字符**时自动截断，防止极端情况下的超长重复输出。
+无论是否检测到重复，输出超过 **400 字符**时自动截断，防止极端情况下的超长重复输出。
+（实际值以 `server/ollama_client.py` 的 `MAX_OUTPUT_CHARS` 为准。）
 
 ### 5. 启动脚本自动清理端口
 
@@ -293,13 +298,57 @@ ollama create elysia-lora -f Modelfile
 
 所有模型都会自动注入爱莉希雅的 System Prompt 和 Few-Shot 示例，确保回复风格一致。
 
-## 爱莉希雅人设注入
+## 角色卡
 
-`elysia_prompt.py` 中定义了完整的角色人设：
+人设**不再硬编码在代码里**，每个角色是一张 JSON 卡：
 
-- **System Prompt**：包含性格特点、说话风格、经典台词、反重复指令
-- **Few-Shot 示例**：5 组示例对话（打招呼/自我介绍/天气/安慰/讲笑话）
-- **自动构建**：`build_messages()` 函数自动组装 System + 记忆 + Few-Shot + 历史 + 用户消息
+```
+server/characters/*.json        内置卡，随项目发布（入库）
+server/data/characters/*.json   用户自建卡（**不会**被推送到仓库）
+```
+
+同名 `id` 时用户卡覆盖内置卡——想微调内置角色不用改项目文件。
+
+### 卡片字段
+
+`id` / `name` / `system_prompt` 必填，其余可选：
+
+| 字段 | 说明 |
+|------|------|
+| `id` | 唯一标识，只允许小写字母、数字、`_`、`-` |
+| `name` | 显示名，例如「爱莉希雅」 |
+| `full_name` / `source` | 全名、出处（例如《崩坏3》） |
+| `description` | 一句话简介，给角色选择界面用 |
+| `user_address` | 角色怎么称呼用户（爱莉希雅是「舰长」），记忆/画像注入时会跟着变 |
+| `system_prompt` | 人设正文 |
+| `few_shot` | Few-Shot 示例，`[{"role": "user"/"assistant", "content": "..."}]` |
+| `greeting` | 首次连接的问候语 |
+| `tags` | 标签列表 |
+
+### 切换角色
+
+面板「🎭 角色卡」页可以直接切换；也可以调接口：
+
+```bash
+# 列出全部角色（不含人设正文）
+curl -H "Authorization: Bearer <api_token>" http://localhost:8080/api/characters
+
+# 切换（下一轮对话立即生效，不需要重启）
+curl -X POST -H "Authorization: Bearer <api_token>" \
+     http://localhost:8080/api/characters/assistant/activate
+```
+
+也可用 `PUT /api/config {"active_character": "assistant"}`。
+
+### 容错
+
+- 单张卡片写坏（JSON 语法错、缺必填字段、`id` 非法）**只跳过那一张**并打印原因，
+  不影响其它卡片，也不会让服务起不来。
+- `active_character` 指向的卡片不存在时**不报错**，自动退回默认角色。
+- 卡片大小有上限（提示词 20000 字、Few-Shot 40 条），防止一张畸形卡片撑爆上下文。
+
+内置两张卡：`elysia`（爱莉希雅）与 `assistant`（无角色扮演的通用助手），
+后者也可以当作写自己角色时的模板。
 
 ## 情感识别引擎
 
@@ -353,6 +402,52 @@ MEMORY_BACKEND = "tfidf"      # 轻量模式（推荐）
 MEMORY_BACKEND = "chromadb"   # 精准语义搜索模式
 ```
 
+### 混合检索（BM25 + 向量）
+
+TF-IDF 后端默认启用**混合检索**：一路是 TF-IDF 余弦（衡量"整体像不像"），
+另一路是 **BM25**（衡量"关键词有没有精确命中"），两路结果用
+**RRF（Reciprocal Rank Fusion）**融合——只看排名、不看分数量纲，所以不需要
+做分数归一化。
+
+**为什么需要**：纯向量对"必须精确命中的词"不够敏感。例如查询「猫咪」时，
+`char_wb` 的二元组是「猫咪」，而记忆里写的是「橘**猫**」——**没有重叠的二元组，
+相似度算出来是 0，再被阈值一过滤就一条都召回不了**。BM25 的「单字 + 相邻双字」
+分词补上了这个洞。
+
+实测（24 条事实 / 24 个查询，有明确正确答案）：
+
+| 模式 | Top1 | Top3 |
+|------|------|------|
+| 混合检索 | **83%** | **88%** |
+| 纯向量 | 71% | 75% |
+
+中文分词策略：单字 + 相邻双字（双字抓"咖啡""名字"这类最小有意义单位，
+单字保证召回），英文/数字按整词切。
+
+可用 `PUT /api/config {"memory_hybrid_search": false}` 一键退回纯向量。
+
+### 分层记忆（短期窗口 / 中期摘要 / 长期事实）
+
+对话上下文由三层构成，解决"聊久了就忘了早前内容"的问题：
+
+| 层 | 内容 | 来源 |
+|----|------|------|
+| 短期 | 最近 N 条原始消息 | `chat_messages`（`max_history_messages`，默认 20） |
+| **中期** | 更早内容的滚动摘要 | 会话变长后**自动生成**，每个会话一份、原地覆盖 |
+| 长期 | 提取出的用户事实 | `extract_and_save_facts()` 的模式匹配 |
+
+**中期摘要的工作方式**：会话消息数超过 `memory_summary_trigger_messages`（默认 30）
+之后，把「最近窗口之外」的旧消息交给模型压成一份摘要，记录 `covered_until`，
+下次只总结新增的部分，不会重复压整段对话。摘要生成在**后台任务**里执行、
+走并发闸门，抢不到槽位就下一轮再试，不影响回复速度。
+
+> ⚠️ **摘要刻意不使用人设模型**。实测人设 LoRA 会把原文的「下周还有二面」
+> 改写成「**下周一**要进行第二次面试」——凭空多出一个日期。摘要会被当作记忆
+> 喂回给模型，**编造的细节比没有摘要更糟**，所以摘要走 `OLLAMA_SUMMARY_MODEL`
+> （通用模型），并使用独立的低温度生成参数（关掉 mirostat）。
+>
+> 可用 `PUT /api/config {"memory_session_summary": false}` 关闭。
+
 ## Web 管理面板
 
 访问 `http://localhost:8080/dashboard` 使用完整的 Web 管理面板：
@@ -366,6 +461,14 @@ MEMORY_BACKEND = "chromadb"   # 精准语义搜索模式
 | ⚙️ 服务设置 | 监听地址/端口/连接数/心跳/超时、人设预览 |
 | 📋 日志 | 系统日志浏览（支持级别过滤、实时推送） |
 | 📱 连接设备 | 当前连接设备列表、连接历史日志 |
+| 🧠 记忆管理 | 浏览记忆库条目（事实/对话/摘要）、按内容筛选、**删除单条记忆** |
+| 🌱 学习画像 | **可视化「她记住了什么」**：学习进度（各维度完成度）、用户画像（大五人格 / 沟通风格 / 兴趣话题 / 情绪 / 活跃时段）、记忆神经网络（节点数、网络密度、概念类别分布、中心概念、最强关联） |
+| 💾 数据管理 | 导出全部对话/记忆（JSON）、数据库备份与备份列表 |
+| 🎭 角色卡 | 查看/切换角色、预览人设正文 |
+
+> **「学习画像」页是只读展示**：它调用的是早就存在的 `/api/learning/progress`、
+> `/api/learning/profile`、`/api/learning/network` 三个接口，**不改动任何学习逻辑**。
+> 之前这些数据算出来了却没有任何界面能看到，这一页只是把它显示出来。
 
 公网用户也可以通过 `https://xxx.trycloudflare.com/dashboard` 访问管理面板。
 
@@ -464,6 +567,79 @@ curl http://localhost:8080/api/status
 
 > 💡 分布式部署 + `MODEL_SOURCE=auto` 可以实现：优先用独显电脑的 Ollama，如果独显电脑离线则自动切换到云端 API，保证服务永不中断。
 
+## 语音合成（TTS）
+
+让 AI 的回复**能出声**。默认**关闭**，需要显式打开 —— 突然出声很打扰。
+
+### 架构：Controller + Adapter
+
+上层只跟 `tts.TTSController` 打交道，具体引擎由它按优先级挑、
+**失败自动降级**，并把「实际是谁干的」如实返回（响应里的 `engine` 字段）——
+不会让你以为听到的是 A、其实是 B 在念。
+
+```text
+API / 面板
+    ↓
+TTSController（选引擎 · 失败降级 · 音频缓存）
+    ↓
+┌────────────┬──────────────┬─────────────────┐
+│  edge-tts  │  Windows     │  GPT-SoVITS     │
+│ 在线 / 首选 │  SAPI / 兜底  │ 将来（zjy10）    │
+└────────────┴──────────────┴─────────────────┘
+```
+
+| 引擎 | 联网 | 定位 |
+|------|------|------|
+| `edge` | 需要 | 微软 Edge 公开语音服务（**不需要 API Key**），中文女声自然 —— 默认首选 |
+| `sapi` | 不需要 | Windows 系统自带，**零依赖**，音色机械 —— 兜底 |
+
+> **这不是「爱莉希雅的声音」。** 那是 zjy10 / GPT-SoVITS 的目标。
+> 这里给的是「能说话、且不难听」。将来接 GPT-SoVITS 时只需再加一个 Adapter
+> 并加进优先级列表，上层不用改。
+
+### 音频缓存
+
+按 `sha256(文本 + 引擎 + 音色 + 语速)` 落盘到 `data/tts_cache/`，
+同一句话反复播放只合成一次。超出 `tts_cache_max_mb` 按「最久未使用」清理。
+
+音频通过 `/tts_cache/` 静态挂载直接提供，客户端拿到 URL 就能播。
+
+### 面板上的用法
+
+聊天页顶部有一条**语音工具条**：
+
+- **未启用时**：只显示一个「🔊 启用语音」按钮
+- **启用后**：☑ 自动朗读 / 引擎 / 音色 / 语速 / 缓存占用 / 清缓存 / 关闭
+- 每条 AI 回复的右下角有 **🔊 播放** 按钮。再点一次 = 停止；
+  切到另一条会自动停掉上一条
+
+> 工具条**始终可见**（哪怕未启用）—— 把开关藏在设置页里等于没有开关，
+> 用户根本找不到。
+
+### 相关端点
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/tts/engines` | 可用引擎 + 各自音色 + 当前配置 |
+| POST | `/api/tts` | 合成语音，返回 `{url, engine, mime, duration_ms, cached}` |
+| GET | `/api/tts/cache` | 缓存占用统计 |
+| POST | `/api/tts/cache/clear` | 清空缓存 |
+
+```bash
+# 打开语音
+curl -X PUT http://localhost:8080/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"tts_enabled": true, "tts_engine": "auto"}'
+
+# 合成
+curl -X POST http://localhost:8080/api/tts \
+  -H 'Content-Type: application/json' \
+  -d '{"text": "你好呀"}'
+# -> {"url": "/tts_cache/xxxx.mp3", "engine": "edge", "mime": "audio/mpeg", ...}
+```
+
+---
+
 ## API 端点
 
 ### 聊天与会话
@@ -511,8 +687,32 @@ curl http://localhost:8080/api/status
 | POST | `/api/memory/clear` | 清空记忆 |
 | POST | `/api/memory/cleanup` | 手动触发记忆清理 |
 | POST | `/api/memory/auto-cleanup` | 自动清理过期记忆 |
+| GET | `/api/memory/entries?collection=facts` | 列出某集合的记忆条目（管理界面用，不走相似度检索） |
+| DELETE | `/api/memory/entries/{collection}/{id}` | **删除单条记忆**（集合名做白名单校验） |
 | GET | `/api/memory/export` | 导出记忆数据 |
 | POST | `/api/memory/import` | 导入记忆数据 |
+
+### 对话导出与数据库备份
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/sessions/{id}/export?format=json` | 导出单个会话（`format=md` 返回可读 Markdown 文件） |
+| GET | `/api/export/all` | 导出全部会话与消息（完整对话留档） |
+| POST | `/api/db/backup?keep=7` | 立刻做一次数据库快照备份（`VACUUM INTO`，不需要停服） |
+| GET | `/api/db/backups` | 列出已有备份 |
+
+> 备份默认**每 24 小时自动做一次**、保留最近 7 份，可用
+> `PUT /api/config` 调整 `db_backup_interval_hours`（0 = 关闭）与 `db_backup_keep`。
+> 备份文件在 `server/data/backups/`，不入库。
+
+### 角色卡
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/characters` | 列出全部角色卡（不含人设正文） |
+| GET | `/api/characters/{id}` | 取单张卡片的完整内容（含人设与 Few-Shot） |
+| POST | `/api/characters/{id}/activate` | 切换当前角色（下一轮对话生效） |
+| GET | `/api/prompt/current` | 当前生效的系统提示词（来自当前角色卡） |
 
 ### 情绪分析
 
@@ -544,13 +744,30 @@ curl http://localhost:8080/api/status
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/` | 服务首页 |
-| GET | `/health` | 健康检查（轻量级，供客户端探测） |
+| GET | `/` | 服务首页（返回名称/版本/状态） |
+| GET | `/health` | 存活探针（轻量级，只回答"进程还在吗"） |
+| GET | `/ready` | **就绪探针**（额外检查数据库、模型来源、生成闸门） |
 | GET | `/api/status` | 服务状态（Ollama/GPU/连接数） |
 | GET | `/api/logs` | 系统日志 |
 | GET | `/api/logs/connections` | 连接日志 |
 | GET | `/dashboard` | Web 管理面板 |
 | WS | `/ws/logs` | 实时日志流 |
+
+### `/health` 与 `/ready` 的区别
+
+这两个别混用：
+
+| 端点 | 回答的问题 | 失败时 |
+|------|-----------|--------|
+| `/health` | 进程还活着吗？ | 只在进程挂了时不可用 |
+| `/ready` | **现在真的能提供服务吗？** | 任一检查不过返回 **503** |
+
+`/ready` 会检查数据库可读、模型来源可用、生成闸门是否正常。
+**反向代理 / Cloudflare Tunnel 应该用它来判断要不要把流量打过来** ——
+只用 `/health` 的话，进程活着但模型没起来时，流量照样会被打进来然后全部失败。
+
+> 注意：`/ready` 里的 Ollama 探测**刻意不重试**（`check_status(attempts=1)`），
+> 探针必须快速返回，不能因为重试把自己拖慢。
 
 ## API 认证与安全
 
@@ -560,17 +777,20 @@ curl http://localhost:8080/api/status
 
 ```python
 # server/config.py
-API_TOKEN = ""           # 留空 = 不需要认证（局域网推荐）
-API_TOKEN = "my-secret"  # 设置后需要在请求头中携带 Token
+API_TOKEN = ""              # 留空 = 不需要认证（局域网推荐）
 ```
+
+也可以不重启就改：`PUT /api/config {"api_token": "<your-token>"}`。
+**注意**：设了 Token 之后，`/api/config`、`/api/memory/*`、`/api/learning/*` 等管理接口
+都会要求认证（这是修复后的正确行为）。
 
 设置 Token 后，所有 API 请求需要在 Header 中携带：
 
 ```bash
-curl -H "Authorization: Bearer my-secret" http://localhost:8080/api/status
+curl -H "Authorization: Bearer <your-token>" http://localhost:8080/api/status
 ```
 
-> 💡 以下端点**不需要认证**：首页 `/`、健康检查 `/health`、管理面板 `/dashboard`、静态文件 `/static/*`、WebSocket `/ws/*`
+> 💡 以下端点**不需要认证**：首页 `/`、健康检查 `/health`、管理面板 `/dashboard`、静态文件 `/static/*`、WebSocket `/ws/*`、接口文档 `/docs`
 
 ### 速率限制
 
@@ -831,5 +1051,208 @@ curl http://localhost:8080/health
 # 查看记忆统计
 curl http://localhost:8080/api/memory/stats
 
-# 带 Token 认证的请求
-curl -H "Authorization: Bearer my-secret" http://localhost:8080/api/status
+# 带 Token 认证的请求（把 <your-token> 换成你在 /api/config 里设置的值）
+curl -H "Authorization: Bearer <your-token>" http://localhost:8080/api/status
+```
+
+---
+
+# 修复记录（2026-09-21）
+
+本版本针对代码审查发现的问题做了集中修复，以下是**行为发生变化**的部分，使用前请留意。
+
+## 安全
+
+| 问题 | 修复 |
+|------|------|
+| **认证形同虚设**：`_check_api_token` 把 `/api/config`、`/api/memory`、`/api/learning`、`/api/emotion`、`/api/logs`、`/api/model`、`/api/session` 全列为免认证前缀，局域网内任何人都能改配置、清空记忆 | 白名单只保留 `/static`、`/ws`、`/health`、`/`、`/dashboard`、`/docs` 等；其余接口一律需要 Token |
+| **运行时设置 api_token 不生效**：鉴权读的是 `config.py` 的模块常量，永不刷新 | 改为每次从运行时配置读取；Token 比较用 `hmac.compare_digest` |
+| CORS `allow_origins=["*"]` | 改为 `config.CORS_ORIGINS`，默认只允许本机来源 |
+| 全局异常把 `str(exc)` 返回给客户端 | 只返回通用提示，详情写日志 |
+
+> ⚠️ **升级提醒**：如果你之前以为设了 Token 其实没生效，升级后请先通过
+> `PUT /api/config` 设置 `api_token`，否则所有管理接口都无需认证。
+
+## 功能性 Bug
+
+| 问题 | 修复 |
+|------|------|
+| **对话历史取反**：`get_messages` 用 `ORDER BY created_at ASC LIMIT 7`，取到的是**最早** 7 条，多轮对话记忆永远卡在开头 | 新增 `get_recent_messages()`，取最近 N 条并按时间正序返回 |
+| 消息排序不稳定：`created_at` 只有秒级精度 | 排序键改为 `(created_at, rowid)` |
+| **路由遮蔽**：`/api/messages/search` 被 `/api/messages/{session_id}` 抢先匹配，搜索接口从未可用 | 调整注册顺序，search 在前 |
+| `/api/model/info` 在 cloud 模式下引用不存在的 `config.CLOUD_PROVIDERS` → 500 | 改用 `cloud_client.CLOUD_PROVIDERS` |
+| `/api/model/info` 用 `ollama_client.GENERATION_OPTIONS`（实例属性不存在）→ 500 | 改为模块级导入 |
+| `/api/health/detailed` 调用不存在的 `connection_manager.get_stats()` → 500 | 实现 `get_stats()`；`psutil` 未安装时降级而非报错 |
+| **记忆清理/导出永远为空**：用 `search(coll, "")` 列全部，空查询在 TF-IDF 下被阈值过滤 | 新增 `list_all()` 接口，清理/裁剪/导出全部改用它 |
+| **运行时配置大半不生效**：限流、超时、连接数等读的是模块常量 | 新增 `config.runtime()`，这些配置改为实时读取 |
+| `/api/config` 两处默认值不一致（30/15 vs 120/60） | 统一为 120/60 |
+| **上下文必然溢出**：`num_ctx=2048` 装不下人设+8组Few-Shot+记忆+画像+历史，System Prompt 最先被截断 | `num_ctx` 提到 4096；Few-Shot 可用 `use_fewshot_local` 关闭；记忆/画像/历史条数均可配置 |
+| **流式重复输出**：末尾重复检测会把整段已输出文本再发一遍 | 用 `sent_len` 跟踪已发送长度，只补发增量；无法撤回时只记告警 |
+| 截断分支切片索引错误（用 `full_content` 长度索引 `truncated`） | 修正为基于 `sent_len` |
+| **多用户是死代码**：`set_device()` 零调用，所有设备共用一个画像和消息缓冲区 | 新增 `use_device()`/`device_scope()` 并接入 REST 与 WebSocket 路径；缓冲区按设备隔离 |
+| 性别字段存成整句（正则无捕获组，回退 `group(0)`） | 补上捕获组 |
+| 纠错检测正则过宽（"不是我不想，是真的没时间"会被判成纠正并改写知识图谱） | 收紧为「明确纠正动词」或「第一人称 + 极短否定-修正对」 |
+| 终止标志是全局单键，一个用户点终止会打断所有人；WebSocket 完全不支持终止 | 改为按会话隔离，WebSocket 路径也支持 |
+| 云端路径 token 统计恒为 0 | 说明：云端流式响应本身不返回用量，前端展示为 0 属预期 |
+| `/api/session/list` 的"最后一条消息"实际取的是第一条；`message_count` 被 `limit=100` 截断 | 新增 `get_session_overview()`，用聚合查询一次取回 |
+| `/api/session/stats` 与 `/api/session/list` 是 N+1 查询 | 改为单次聚合查询 |
+| 同名函数 `list_sessions` 定义了两次 | 重命名为 `list_sessions_overview` |
+| 日志每条都同步写 SQLite，阻塞事件循环；`system_logs` 无清理策略 | 改为后台线程 + 队列异步落库；新增 `trim_system_logs()` 保留上限 |
+| 关闭时只关当前线程的 SQLite 连接 | 新增 `close_all_connections()`，并接入优雅关闭 |
+| 未设置 `PRAGMA busy_timeout` | 加上 5s 超时 + `synchronous=NORMAL` |
+| 服务"uptime"用的是 `psutil.boot_time()`（系统开机时长） | 改为服务自身启动时间 |
+| 非流式分支 `chunk["content"]` 可能 KeyError | 改用 `.get()` |
+
+## 依赖
+
+- 移除 `slowapi`（代码从未 import，限流是手写的）
+- `scikit-learn` 由注释改为正式依赖（`MEMORY_BACKEND` 默认就是 `tfidf`，缺了它只能退化成字符级匹配）
+- 新增可选依赖 `psutil`
+
+## 运行时配置项完整参考
+
+全部 **40 个键**都可以通过 `PUT /api/config` 设置并**立即生效**（需重启的单独标注）：
+
+```json
+{
+  "api_token": "你的访问令牌",
+  "rate_limit_per_minute": 120,
+  "chat_rate_limit_per_minute": 60,
+  "request_timeout": 120,
+  "max_connections": 10,
+  "heartbeat_interval": 30,
+  "num_ctx": 4096,
+  "use_fewshot_local": true,
+  "max_history_messages": 20,
+  "memory_context_max_chars": 800,
+  "learning_context_max_chars": 600,
+  "model_retry_attempts": 3,
+  "max_concurrent_generations": 2,
+  "system_logs_max_rows": 20000,
+  "chat_messages_max_per_session": 500,
+  "db_backup_interval_hours": 24,
+  "db_backup_keep": 7,
+  "memory_hybrid_search": true,
+  "memory_session_summary": true,
+  "memory_summary_trigger_messages": 30,
+  "memory_summary_step": 20,
+  "memory_summary_model": "qwen3.8-27b:latest",
+  "active_character": "elysia",
+  "tts_enabled": false,
+  "tts_engine": "auto",
+  "tts_voice": "",
+  "tts_speed": 1.0,
+  "tts_auto_play": false,
+  "tts_cache_max_mb": 200
+}
+```
+
+### 服务与访问控制
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `api_token` | `""` | 访问令牌。设为非空后管理类接口都要求认证 |
+| `rate_limit_per_minute` | `120` | 全局每分钟请求上限 |
+| `chat_rate_limit_per_minute` | `60` | 聊天接口单独的每分钟上限 |
+| `request_timeout` | `120` | 单次请求超时（秒） |
+| `max_connections` | `10` | WebSocket 并发连接上限 |
+| `heartbeat_interval` | `30` | WS 心跳间隔（秒） |
+
+### 模型与上下文
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `model_source` | `"auto"` | `auto`（本地优先，不可用切云端）/ `ollama` / `cloud` |
+| `num_ctx` | `4096` | 上下文窗口。**调小会导致人设被静默截断** |
+| `use_fewshot_local` | `true` | 本地路径是否带 Few-Shot（占约 500 token） |
+| `max_history_messages` | `20` | 短期窗口：带多少条历史 |
+| `memory_context_max_chars` | `800` | 记忆注入上限 |
+| `learning_context_max_chars` | `600` | 用户画像注入上限 |
+| `model_retry_attempts` | `3` | 模型调用重试次数（只重试建连阶段） |
+
+### 云端 API
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `cloud_provider` | `"deepseek"` | 服务商 |
+| `cloud_api_key` | `""` | API Key（**持久化时加密**） |
+| `cloud_model` | `""` | 模型名；留空用服务商默认 |
+| `cloud_temperature` | `0.7` | 云端采样温度 |
+| `cloud_max_tokens` | `512` | 云端单次最大输出 token |
+| `cloud_use_fewshot` | `true` | 云端是否带 Few-Shot |
+
+### 记忆
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `memory_backend` | `"tfidf"` | `tfidf`（轻量）/ `chromadb`（精准）。**需重启** |
+| `memory_hybrid_search` | `true` | 混合检索（BM25 + 向量）；关掉退回纯向量 |
+| `memory_session_summary` | `true` | 会话中期摘要 |
+| `memory_summary_trigger_messages` | `30` | 超过多少条消息才开始生成摘要 |
+| `memory_summary_step` | `20` | 窗口外新增多少条后重新总结一次 |
+| `memory_summary_model` | `qwen3.8-27b:latest` | 摘要用的模型。**不要用人设 LoRA**（会编造细节） |
+| `memory_max_conversations` | `5000` | 对话记忆条数上限 |
+| `memory_max_facts` | `2000` | 长期事实条数上限 |
+| `memory_max_summaries` | `500` | 摘要条数上限 |
+
+### 可靠性与数据保留
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `max_concurrent_generations` | `2` | 同时生成数上限（闸门），满了返回 429 |
+| `system_logs_max_rows` | `20000` | 系统日志表保留行数 |
+| `chat_messages_max_per_session` | `500` | 单会话消息保留上限（超出裁掉最旧的） |
+| `db_backup_interval_hours` | `24` | 自动备份间隔（小时）；`0` = 关闭 |
+| `db_backup_keep` | `7` | 保留最近几份备份 |
+
+### 角色
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `active_character` | `"elysia"` | 当前角色卡 id；下一轮对话生效 |
+
+### 语音合成
+
+| 键 | 默认 | 说明 |
+|----|------|------|
+| `tts_enabled` | `false` | 是否启用语音合成。**默认关**（突然出声很打扰） |
+| `tts_engine` | `"auto"` | `auto`（按优先级挑，edge 优先，失败落 SAPI）/ `edge` / `sapi` |
+| `tts_voice` | `""` | 音色标识；空表示用引擎默认 |
+| `tts_speed` | `1.0` | 语速倍率 |
+| `tts_auto_play` | `false` | 聊天回复是否自动朗读 |
+| `tts_cache_max_mb` | `200` | 音频缓存上限（MB），超出按「最久未使用」清理 |
+
+> `memory_backend` 是唯一需要重启才能切换的项（后端在进程启动时实例化）。
+
+## 测试
+
+所有测试脚本都可以单独跑，也可以用汇总入口一次跑完（推荐，CI 用的就是它）：
+
+```bash
+cd server
+./venv/Scripts/python.exe run_tests.py      # 汇总入口：全部脚本依次执行并汇总结果
+```
+
+| 脚本 | 覆盖内容 | 需要 Ollama |
+|------|----------|-------------|
+| `tests/test_regressions.py` | 101 项 接口 / 数据层 / 提示词 / 重试 / 记忆 / 导出备份 / 检索 / 分层记忆 / 角色卡回归 | 否 |
+| `tests/test_stream_truncation.py` | 14 项 流式截断逻辑 | 否 |
+| `tests/test_lifespan_smoke.py` | 7 项 启动与优雅关闭 | 否 |
+| `tests/test_data_retention.py` | 14 项 数据保留（**在临时库上跑**） | 否 |
+| `tests/test_tts.py` | 44 项 语音合成（缓存键 / SAPI 真实合成 / 失败降级 / API 端点 / 静态挂载） | 否 |
+| `tests/test_reliability.py` | 28 项 就绪探针 / 并发闸门 / WS 鉴权 | 部分 |
+| `tests/test_chat_e2e.py` | 12 项 端到端对话（真实模型） | 是 |
+
+说明：
+
+- 需要 Ollama 的用例在 Ollama 未运行时**自动跳过，不判失败**。
+- `test_tts.py` 里 **edge-tts 的用例需要网络**，连不上会 **SKIP 而不是失败**；
+  真实合成用 Windows 自带的 SAPI，离线也能验证「真的能出声」。
+- 所有脚本都会自行清理测试数据（会话、记忆库条目、TTS 缓存），可重复运行。
+- `test_data_retention.py` 必须在**临时数据库**上跑 —— 它会裁剪消息表，
+  在真实库上跑会把所有会话一起裁掉。
+
+## 关于 `website/`
+
+`website/` 是**独立的静态展示站，后端不提供**（后端只挂载 `server/static/`）。
+详见 `website/README.md`。
