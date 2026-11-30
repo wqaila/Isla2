@@ -287,6 +287,7 @@ def build_messages(
     extra_system: str | None = None,
     include_examples: bool = True,
     now: datetime | None = None,
+    memory_block: str | None = None,
 ) -> list[ChatMessage]:
     """组装一次请求的消息列表。
 
@@ -295,6 +296,9 @@ def build_messages(
     :param max_history_messages: 限制历史条数，防止上下文无限增长
     :param include_examples: 是否把角色卡的示例对话作为 few-shot 注入
     :param now: 当前时间，用于让"深夜担心"这类设定生效；传 None 表示不注入
+    :param memory_block: 长期记忆块（``memory_store.format_memories`` 的产物）。
+        放进 **user 消息**而不是 system：system 必须逐字节稳定才能命中 prompt 缓存，
+        而记忆每轮都变；放 user 侧只让"变化的部分"变，缓存前缀不受影响。
     """
     if max_history_messages < 0:
         raise LLMConfigError("max_history_messages 不能为负")
@@ -325,9 +329,14 @@ def build_messages(
     if not text:
         raise LLMConfigError("用户输入为空，拒绝调用云端模型")
 
-    # 时间上下文并入本轮 user 消息，不污染 system 前缀
+    # 时间上下文与长期记忆并入本轮 user 消息，不污染 system 前缀
+    blocks: list[str] = []
     if now is not None:
-        text = f"{_format_time_context(now)}\n{text}"
+        blocks.append(_format_time_context(now))
+    if memory_block:
+        blocks.append(memory_block.strip())
+    if blocks:
+        text = "\n".join([*blocks, text])
 
     msgs.append(ChatMessage("user", text))
     return msgs

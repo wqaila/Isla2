@@ -11,18 +11,23 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable
 
 from ..llm.base import ChatMessage, LLMError
 from .character import CharacterCard, build_messages
+from .context_budget import estimate_messages, fit_messages
 from .guards import empty_history_reply, is_memory_question
 from .text_utils import DEFAULT_MAX_SENTENCES, soft_truncate
 
+logger = logging.getLogger("dialogue.session")
+
 DeltaCallback = Callable[[str], None]
+MemoryLookup = Callable[[str], "str | None"]
 
 
 @dataclass(slots=True)
@@ -38,6 +43,9 @@ class TurnRecord:
     error: str | None = None
     truncated: bool = False
     guarded: bool = False
+    #: 本轮模型实际返回的 token 用量（DeepSeek/OpenAI 口径），用于成本统计。
+    usage: dict = field(default_factory=dict)
+    model: str = ""
 
     @property
     def ok(self) -> bool:
@@ -54,6 +62,8 @@ class TurnRecord:
             "error": self.error,
             "truncated": self.truncated,
             "guarded": self.guarded,
+            "usage": self.usage,
+            "model": self.model,
         }
 
 
@@ -76,6 +86,8 @@ class ConversationSession:
         max_sentences: int = DEFAULT_MAX_SENTENCES,
         include_examples: bool = True,
         time_aware: bool = True,
+        memory_lookup: MemoryLookup | None = None,
+        max_prompt_tokens: int = 0,
     ) -> None:
         self.card = card
         self.client = client
@@ -86,6 +98,13 @@ class ConversationSession:
         self.time_aware = time_aware
         self._turns: list[TurnRecord] = []
         self._active_turn_id: str | None = None
+        #: 记忆检索回调：输入本轮用户文本，返回已格式化的记忆块（无记忆返回 None）。
+        #: 由 ``DialogueServer`` 按设备注入；None 表示不启用长期记忆。
+        self.memory_lookup = memory_lookup
+        #: 请求 token 预算（0 表示不裁剪）。超过时从最旧历史开始丢。
+        self.max_prompt_tokens = max_prompt_tokens
+        #: 最近一次请求的估算 token（监控/单测用）。
+        self.last_prompt_tokens = 0
 
     # ------------------------------------------------------------------
 
@@ -121,6 +140,43 @@ class ConversationSession:
         self._turns.clear()
         self._active_turn_id = None
         self.session_id = uuid.uuid4().hex[:12]
+
+    # ------------------------------------------------------------------
+    # 设备级持久化（重连不失忆）
+    # ------------------------------------------------------------------
+
+    def to_entries(self) -> list[dict[str, str]]:
+        """导出「一问一答」对，供 ``HistoryStore`` 落库。"""
+        return [
+            {"user": turn.user_text, "assistant": turn.assistant_text}
+            for turn in self._turns
+            if turn.ok
+        ]
+
+    def restore(self, entries: list[dict[str, str]]) -> int:
+        """把落库的历史接回当前会话，返回恢复的轮数。
+
+        只恢复成功的「一问一答」。轮次编号（``turn_counter``）在连接上，
+        每条连接从 ``t1`` 重新起算，且 ``session_id`` 每连接不同，
+        所以恢复的历史不会与新轮次的 turn_id 撞号。
+        """
+        restored = 0
+        for item in entries:
+            user = str(item.get("user") or "").strip()
+            assistant = str(item.get("assistant") or "").strip()
+            if not user or not assistant:
+                continue
+            index = len(self._turns) + 1
+            self._turns.append(
+                TurnRecord(
+                    turn_id=f"{self.session_id}-h{index}",
+                    index=index,
+                    user_text=user,
+                    assistant_text=assistant,
+                )
+            )
+            restored += 1
+        return restored
 
     async def cancel(self) -> bool:
         """取消当前进行中的轮次。"""
@@ -170,10 +226,19 @@ class ConversationSession:
         try:
             history = self.history_messages()
 
-            # 结构性拦截：空历史 + 询问记忆，直接给确定回答。
+            # 长期记忆：先检索再判断兜底。若记忆里真有内容，
+            # 「你记得我吗」应该由模型基于记忆回答，而不是走"空历史"兜底。
+            memory_block: str | None = None
+            if self.memory_lookup is not None:
+                try:
+                    memory_block = self.memory_lookup(text)
+                except Exception:  # noqa: BLE001 - 记忆检索失败不影响对话
+                    memory_block = None
+
+            # 结构性拦截：空历史 + 询问记忆 + 没有任何长期记忆，直接给确定回答。
             # 实测模型在此场景约 1/3 概率编造"你刚才在做什么"，
             # 提示词压不住，必须在代码层兜住。
-            if not history and is_memory_question(text):
+            if not history and not memory_block and is_memory_question(text):
                 reply = empty_history_reply(self.card.name)
                 record.assistant_text = reply
                 record.total_ms = (time.perf_counter() - started) * 1000
@@ -191,7 +256,17 @@ class ConversationSession:
                 max_history_messages=self.max_history_messages,
                 include_examples=self.include_examples,
                 now=datetime.now() if self.time_aware else None,
+                memory_block=memory_block,
             )
+            if self.max_prompt_tokens > 0:
+                before = estimate_messages(messages)
+                messages = fit_messages(messages, self.max_prompt_tokens)
+                if estimate_messages(messages) < before:
+                    logger.debug(
+                        "上下文超预算 %d > %d，已裁剪",
+                        before, self.max_prompt_tokens,
+                    )
+            self.last_prompt_tokens = estimate_messages(messages)
             result = await self.client.chat(messages, turn_id=turn_id, on_delta=on_delta)
             text = result.text
             # 只有被 token 上限硬截断时才做句边界修复，正常结束不动原文
@@ -204,6 +279,8 @@ class ConversationSession:
             record.assistant_text = text
             record.first_token_ms = result.first_token_ms
             record.total_ms = result.total_ms
+            record.usage = dict(getattr(result, "usage", None) or {})
+            record.model = str(getattr(result, "model", "") or "")
             self._turns.append(record)
             return record
         except LLMError as exc:

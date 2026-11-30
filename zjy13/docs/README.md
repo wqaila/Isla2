@@ -1,6 +1,6 @@
 # zjy13 · 技术文档索引
 
-本目录共 33 篇文档，按用途分类如下。项目总览见 [`../README.md`](../README.md)。
+本目录共 37 篇文档，按用途分类如下。项目总览见 [`../README.md`](../README.md)。
 
 > 另有 1 篇不在本目录、但同属技术文档：[`../asr/README.md`](../asr/README.md)
 > （本地 ASR 的环境、安装与命令行用法），列在文末「同项目其他文档」。
@@ -48,6 +48,10 @@
 
 | 文档 | 内容 |
 |---|---|
+| [`MEMORY_EVAL.md`](MEMORY_EVAL.md) | **最新**：记忆质量评测集 —— 提取 P/R、检索 Recall@1/@3、MRR、拒答准确率；48 条用例与 CI 阈值 |
+| [`TTS_ENGINES.md`](TTS_ENGINES.md) | **最新**：语音引擎（zjy13 :50000 + zjy14 :50001）在 Web 中统一管理 —— 状态/试听/错误语义/边界 |
+| [`MEMORY.md`](MEMORY.md) | **最新**：长期记忆与 Token 成本 —— 五层对照、规则提取、去重/冲突/版本、注入与预算、CLI 与边界 |
+| [`SOAK_BASELINE.md`](SOAK_BASELINE.md) | **最新**：连续多轮基线（soak）——「一轮到底」的可判定验收：命令、阈值、`turns.jsonl` 字段与真机首跑 SOP |
 | [`asr-plan.md`](asr-plan.md) | 阶段一：本地 ASR 方案 |
 | [`asr-report.md`](asr-report.md) | 阶段一：本地 ASR 验收（RTF 0.009） |
 | [`stage3-dialogue-loop.md`](stage3-dialogue-loop.md) | 阶段三：终端语音对话闭环 |

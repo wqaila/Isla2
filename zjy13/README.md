@@ -244,6 +244,74 @@ curl http://127.0.0.1:50000/health
 .\.venv-asr\Scripts\python.exe -m tools.ws_client_sim --rounds 10
 ```
 
+### 5.1 连续多轮基线（阶段一验收）
+
+单轮能出声不等于「一轮能正常结束」。这条命令把「连续 N 轮、每轮都正常收尾」
+变成可判定的结果（退出码 0/1/2），详见 [`docs/SOAK_BASELINE.md`](docs/SOAK_BASELINE.md)。
+
+```powershell
+# 双击也行；默认 20 轮，阈值不达标退出码 1
+.\soak_device.bat
+
+# 或显式调用（系统默认 Restricted，必须带 Bypass）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\soak_device.ps1 -Rounds 20
+```
+
+产物：
+
+| 文件 | 内容 |
+|---|---|
+| `logs/soak_rounds.jsonl` | 每轮判定：收尾原因、首块/端到端、音频帧数、`seq` 跳变/重复 |
+| `logs/soak_rounds_summary.json` | 汇总 + 阈值判定 |
+| `logs/turns.jsonl` | **服务端**每轮 start/end/迟到事件（`TURN_METRICS` 控制） |
+
+板子在线时，用串口驱动**真板子**跑同一套判定（`TALK` / `TALK STOP`）：
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.board_soak --rounds 20
+```
+
+它验证固件的 I2S 播放与 `playback_done` 上报；产物是 `logs/board_rounds.jsonl`。
+两个工具的差别见 [`docs/SOAK_BASELINE.md`](docs/SOAK_BASELINE.md) 第 5.1 节。
+
+服务端还会把**每台设备最近 50 轮对话**写进 `logs/dialogue.db`：
+板子断线重连或服务重启后，`ConversationSession` 按 `device_id` 自动恢复上下文
+（`DIALOGUE_HISTORY=0` 可关闭）。这是「重连不失忆」的最小切片，
+真正的长期记忆（事实提取、检索、冲突处理）仍未实现。
+
+### 5.2 长期记忆与 Token 成本
+
+板子跨会话记住用户：`logs/memory.db`（SQLite）按 `device_id` 存
+用户关系 / 共同经历 / 稳定偏好，每轮按相关度注入（top 3、≤300 字）；
+每轮 LLM 的 token 用量同时落库，可逐轮/逐日核算。
+
+```powershell
+python -m tools.memory_cli stats --device ai-pet-badge
+python -m tools.memory_cli list  --device ai-pet-badge
+python -m tools.memory_cli usage --device ai-pet-badge --days 7 --by-day
+```
+
+Web 管理页在 zjy14 的界面里：侧栏「记忆与成本」（`http://127.0.0.1:5173/memories`），
+可检索、按层筛选、软删除、看按日 token 用量；数据来自本服务的
+`MEMORY_API_PORT`（默认 8766）。
+
+检索为「BM25 + TF-IDF + 哈希 n-gram 嵌入」三路 RRF 融合，并带同义词规范化
+（问「猫咪」也能召回「用户喜欢猫」）。质量由评测集兜底：
+
+```powershell
+python -m tools.memory_eval --verbose    # 提取 P/R、Recall@1/@3、MRR、拒答准确率
+```
+
+设计、规则提取与边界见 [`docs/MEMORY.md`](docs/MEMORY.md)；
+评测说明见 [`docs/MEMORY_EVAL.md`](docs/MEMORY_EVAL.md)。
+
+### 5.3 语音引擎页
+
+zjy14 界面侧栏「语音引擎」（`/engines`）：两个 TTS 引擎（本项目的 `:50000` 与 zjy14 的 `:50001`）
+的在线状态、音色、健康延迟，以及选引擎/音色/语速的合成试听。
+浏览器只访问本服务的管理 API（`:8766/api/tts/*`），不直接跨端口打引擎。
+详见 [`docs/TTS_ENGINES.md`](docs/TTS_ENGINES.md)。
+
 ### 6. 单元测试
 
 ```powershell
@@ -254,7 +322,7 @@ curl http://127.0.0.1:50000/health
 .\.venv-asr\Scripts\python.exe -m pytest tests -q
 ```
 
-实测：**`.venv` 567 passed**，**`.venv-asr` 577 passed**（ASR 用例在 asr 环境不会跳过）。
+实测：**`.venv` 682 passed**，**`.venv-asr` 692 passed**（ASR 用例在 asr 环境不会跳过）。
 
 > `conftest.py` 会在缺少 torch 时自动跳过 ASR 引擎测试，
 > 因此两个环境都能用一条命令跑完，不会在收集阶段中断。
@@ -485,7 +553,7 @@ zjy13/
 │  ├─ fw_protocol_equiv.py      # 固件字节级协议等价验证
 │  └─ ...
 ├─ tests/                       # 475 + 485 个测试
-├─ docs/                        # 33 篇技术文档
+├─ docs/                        # 37 篇技术文档
 └─ backup/esp32/                # 原厂固件备份（16MB，3 份副本）
 ```
 

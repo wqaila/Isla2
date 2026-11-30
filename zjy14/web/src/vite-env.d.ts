@@ -13,6 +13,10 @@
 interface ImportMetaEnv {
   /** zjy13 监控端点基址，默认 http://127.0.0.1:8765 */
   readonly VITE_ZJY13_BASE?: string;
+  /** 记忆管理 API 基址；缺省走 Vite 代理 /memory（→ 127.0.0.1:8766） */
+  readonly VITE_MEMORY_BASE?: string;
+  /** TTS 引擎网关基址；缺省走 Vite 代理 /tts（→ 127.0.0.1:8766/api/tts） */
+  readonly VITE_TTS_BASE?: string;
 }
 
 interface ImportMeta {

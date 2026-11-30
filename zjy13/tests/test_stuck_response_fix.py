@@ -262,7 +262,12 @@ def test_playback_done_is_soft_ignored() -> None:
     被判错会导致正文 PCM 全部被丢弃 → 只听到「嗯…」然后无声。
     """
     src = _read(SERVER_PY)
-    body = _body(src, "async def _on_playback_done", 2600)
+    # 取整个函数体：切到下一条 `async def` 为止。
+    # 此前用固定 2600 字符窗口，函数一长就会被截断（2026-11-30 加
+    # “填充音提前收尾”分支后正好触发），断言变成误报。
+    start = src.index("async def _on_playback_done")
+    nxt = src.find("\n    async def ", start + 10)
+    body = src[start:nxt] if nxt != -1 else src[start:start + 4000]
     i = body.find("if client.state.state != State.PLAYING:")
     assert i != -1, "找不到非 PLAYING 分支"
     # 取到下一个顶层语句（playback_done 收尾）为止

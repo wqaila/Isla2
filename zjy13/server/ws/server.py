@@ -29,6 +29,9 @@ import websockets
 
 from ..config import LLMConfig, load_env_file
 from ..dialogue.character import CharacterCard
+from ..dialogue.history_store import HistoryStore
+from ..dialogue.memory_extract import extract_memories
+from ..dialogue.memory_store import MemoryStore, format_memories
 from ..dialogue.session import ConversationSession
 from ..llm import LLMClient, LLMError
 from ..protocol import (
@@ -63,8 +66,17 @@ from ..protocol import (
 from ..tts import TTSClient, TTSConfig, TTSError, TTSUnavailableError
 from .audio import AudioFormat, TurnAudio, encode_pcm16_wav
 from .states import DialogueStateMachine, IllegalTransitionError, State
+from .turn_metrics import TurnMetrics
 
 logger = logging.getLogger("ws.server")
+
+
+def _env_int(name: str, default: int) -> int:
+    """读整数环境变量（非法值回退默认，不抛异常）。"""
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
 
 #: 远端 ASR 服务（`server/asr_service.py`）的单次识别超时（秒）。
 #:
@@ -220,6 +232,15 @@ class ClientSession:
     filler_cancel: asyncio.Event | None = None
     #: 本轮填充音是否已开过播放会话（正文要接在它后面，不再发 playback_start）
     filler_session_open: bool = False
+    #: 板子已经自己把填充音会话收尾（早到的 playback_done）。
+    #:
+    #: 2026-11-30 实测（100 轮真机第 37 轮）：慢回合（LLM 首字 4.5s）里，
+    #: 填充音只有 0.7s，板子播完就上报 playback_done 并关闭了播放会话；
+    #: 服务端此时在 TTS_PROCESSING，只把这条消息当"迟到"忽略；等正文 PCM
+    #: 到达仍按"会话还开着"直接推流 → 板子 s_playing=false，整段丢弃 →
+    #: playback_done 永不到达 → 20s 看门狗。
+    #: 这个标志让正文侧知道"旧会话已经没了"，必须重发 playback_start。
+    filler_finished_early: bool = False
     last_heartbeat: float = field(default_factory=time.perf_counter)
     device_id: str = ""
     hello_done: bool = False
@@ -264,8 +285,17 @@ class ClientSession:
     last_asr_text: str = ""
     #: 本轮 LLM 回复文本（监控展示用）
     last_reply_text: str = ""
+    #: 本轮模型返回的 token 用量（成本统计用）
+    last_usage: dict[str, Any] = field(default_factory=dict)
     #: 已完成的对话轮数（本连接内）
     turns_done: int = 0
+    #: 本轮开始时刻（perf_counter 基准）。收尾时用它算 ``turn_ms``，
+    #: 落进 turns.jsonl —— 「有开始无结束」的轮次也靠它被识别。
+    turn_started_at: float = 0.0
+    #: 最近一次收尾的 turn_id / 原因 / 时刻，用于识别「迟到的 playback_done」。
+    last_finished_turn_id: str = ""
+    last_finish_reason: str = ""
+    last_finished_at: float = 0.0
     #: 本连接内已开过多少轮。用于生成单调递增的 turn_id。
     #:
     #: 为什么需要（2026-11-19 修复）：原来 turn_id 用
@@ -299,6 +329,8 @@ class ClientSession:
         }
         self.sent_bytes = 0
         self.sent_frames = 0
+        self.turn_started_at = time.perf_counter()
+        self.filler_finished_early = False
         self.end_marker_sent = False
         self.last_asr_text = ""
         self.last_reply_text = ""
@@ -329,12 +361,28 @@ class DialogueServer:
         asr_engine: Any = None,
         asr_service_url: str | None = None,
         voice_id: str | None = None,
+        metrics: TurnMetrics | None = None,
+        history_store: HistoryStore | None = None,
+        memory_store: MemoryStore | None = None,
     ) -> None:
         self.config = config
         self.llm = llm_client
         self.tts = tts_client
         self.card = card
         self.asr = asr_engine
+        #: 每轮指标落盘（JSONL）。``None`` 表示不记录（单测默认如此，
+        #: 避免在仓库里写运行期文件）。生产入口由 ``main_async`` 传入。
+        self.metrics = metrics
+        #: 设备级对话历史（重连不失忆）。``None`` 表示不持久化。
+        self.history = history_store
+        #: 设备级长期记忆 + token 成本。``None`` 表示不启用。
+        self.memory = memory_store
+        #: 记忆注入参数（环境变量可覆盖）
+        self.memory_top_k = _env_int("MEMORY_TOP_K", 3)
+        self.memory_max_chars = _env_int("MEMORY_MAX_CHARS", 300)
+        self.memory_extract = _env_int("MEMORY_EXTRACT", 1) != 0
+        #: 单次请求的 token 预算（0 = 不裁剪）
+        self.max_prompt_tokens = _env_int("LLM_MAX_PROMPT_TOKENS", 6000)
         #: 远端 ASR 服务地址（空表示用本地引擎）。
         #: 2026-11-26 新增，见 ``_transcribe_bytes`` 与 ``--asr-url``。
         self.asr_url = (asr_service_url or "").strip()
@@ -544,8 +592,112 @@ class DialogueServer:
         导致板子上完全没有多轮上下文（终端与网页演示则是正常的）。
         """
         if client.dialogue is None:
-            client.dialogue = ConversationSession(self.card, self.llm)
+            client.dialogue = ConversationSession(
+                self.card,
+                self.llm,
+                memory_lookup=lambda text: self._memory_block_for(client, text),
+                max_prompt_tokens=self.max_prompt_tokens,
+            )
+            self._restore_history(client)
         return client.dialogue
+
+    # ------------------------------------------------------------------
+    # 长期记忆与成本
+    # ------------------------------------------------------------------
+
+    def _memory_block_for(self, client: ClientSession, text: str) -> str | None:
+        """按本轮用户输入检索长期记忆，返回可直接注入的文本块。"""
+        if self.memory is None or not text:
+            return None
+        key = (client.device_id or "").strip()
+        if not key:
+            return None
+        try:
+            records = self.memory.search(
+                key,
+                text,
+                limit=self.memory_top_k,
+                max_chars=self.memory_max_chars,
+            )
+        except Exception:  # noqa: BLE001 - 检索失败不影响对话
+            logger.warning("记忆检索失败 device=%s", key, exc_info=True)
+            return None
+        if not records:
+            return None
+        block = format_memories(records, max_chars=self.memory_max_chars)
+        logger.info("注入记忆 %d 条 device=%s", len(records), key)
+        return block
+
+    def _remember(self, client: ClientSession, record) -> None:
+        """从本轮对话里提取并写入长期记忆。"""
+        if self.memory is None or not self.memory_extract:
+            return
+        if not getattr(record, "ok", False):
+            return
+        key = (client.device_id or "").strip()
+        if not key:
+            return
+        try:
+            candidates = extract_memories(record.user_text, record.assistant_text)
+            for candidate in candidates:
+                saved = self.memory.add(key, candidate)
+                if saved is not None:
+                    logger.info(
+                        "记忆写入 device=%s layer=%s content=%r",
+                        key, saved.layer, saved.content,
+                    )
+        except Exception:  # noqa: BLE001 - 记忆失败不影响对话
+            logger.warning("记忆提取/写入失败 device=%s", key, exc_info=True)
+
+    def _record_usage(self, client: ClientSession, turn_id: str, record) -> None:
+        """把本轮 token 用量落库（成本统计）。"""
+        if self.memory is None:
+            return
+        usage = getattr(record, "usage", None) or {}
+        if not usage:
+            return
+        key = (client.device_id or "").strip()
+        try:
+            self.memory.record_usage(
+                device_key=key,
+                turn_id=turn_id,
+                model=str(getattr(record, "model", "") or ""),
+                usage=usage,
+            )
+        except Exception:  # noqa: BLE001
+            logger.warning("token 用量落库失败 device=%s", key, exc_info=True)
+
+    def _restore_history(self, client: ClientSession) -> None:
+        """按 ``device_id`` 恢复该设备最近的对话（重连不失忆）。
+
+        只在新建 ``ConversationSession`` 时调用一次；没有 ``device_id`` 的连接
+        （例如手工 WebSocket 客户端）不恢复，避免把不同来源混在一起。
+        """
+        if self.history is None or client.dialogue is None:
+            return
+        key = (client.device_id or "").strip()
+        if not key:
+            return
+        try:
+            entries = self.history.load(key)
+            restored = client.dialogue.restore(entries)
+        except Exception:  # noqa: BLE001 - 持久化问题不影响对话
+            logger.warning("恢复对话历史失败 device=%s", key, exc_info=True)
+            return
+        if restored:
+            logger.info("恢复设备历史 device=%s 轮=%d", key, restored)
+
+    def _save_history(self, client: ClientSession) -> None:
+        """把当前会话的「一问一答」落库。"""
+        if self.history is None or client.dialogue is None:
+            return
+        key = (client.device_id or "").strip()
+        if not key:
+            return
+        try:
+            self.history.save(key, client.dialogue.to_entries())
+        except Exception:  # noqa: BLE001 - 持久化问题不影响对话
+            logger.warning("保存对话历史失败 device=%s", key, exc_info=True)
 
     # ------------------------------------------------------------------
     # 发送辅助
@@ -681,6 +833,7 @@ class DialogueServer:
 
         # 状态复位到 IDLE，随后 _on_recording_start 会转到 RECORDING
         client.state.reset()
+        self._record_turn_end(client, f"interrupted:{reason}")
         logger.info("已打断 turn=%s（%s），准备接受新录音", turn_id, reason)
 
     async def _stop_filler(self, client: ClientSession) -> None:
@@ -1251,6 +1404,10 @@ class DialogueServer:
                 return
 
         turn_id = client.new_turn()
+        # 每轮指标：开始记录。必须在 ``new_turn`` 之后（有 turn_id），
+        # 且在任何可能失败的步骤之前 —— 否则「有开始无结束」就看不见了。
+        if self.metrics is not None:
+            self.metrics.begin(client, turn_id)
         # 录音看门狗：等不到 recording_stop 时强制收尾，避免永久卡在 RECORDING。
         self._arm_recording_timer(client, turn_id)
         fmt = AudioFormat(
@@ -1343,6 +1500,9 @@ class DialogueServer:
                 payload={"reason": "client_cancel"},
             ).to_dict(),
         )
+        # 主动取消也要留一条 end：否则指标里只剩 start，
+        # 事后无法区分「用户打断」与「服务端卡死」。
+        self._record_turn_end(client, "cancelled")
 
     async def _on_playback_done(
         self, client: ClientSession, msg: dict[str, Any]
@@ -1370,6 +1530,39 @@ class DialogueServer:
                 "忽略迟到的 playback_done turn=%s 当前状态=%s",
                 client.turn_id, client.state.state.value,
             )
+            # 填充音会话被板子自己收尾：正文不能再用这个会话。
+            # 典型场景：LLM/首块慢（>填充音时长），填充音先播完并上报 done。
+            if client.filler_session_open and client.state.state in (
+                State.ASR_PROCESSING, State.LLM_PROCESSING, State.TTS_PROCESSING,
+            ):
+                client.filler_session_open = False
+                client.filler_finished_early = True
+                logger.warning(
+                    "填充音会话已被板子收尾 turn=%s 状态=%s："
+                    "正文将重开 playback_start（否则 PCM 会被丢弃）",
+                    client.turn_id, client.state.state.value,
+                )
+            # 落盘：迟到多少、上一轮是怎么收尾的。这是判断
+            # 「板子其实播完了，只是握手晚了」还是「板子真的没播完」的唯一依据。
+            if self.metrics is not None:
+                age_ms = None
+                if (
+                    client.last_finished_turn_id
+                    and client.last_finished_turn_id == client.turn_id
+                    and client.last_finished_at > 0
+                ):
+                    age_ms = (time.perf_counter() - client.last_finished_at) * 1000.0
+                self.metrics.late(
+                    client,
+                    client.turn_id,
+                    event="late_playback_done",
+                    age_ms=age_ms,
+                    reason=client.last_finish_reason or None,
+                    payload={
+                        "received_bytes": msg.get("received_bytes"),
+                        "current_state": client.state.state.value,
+                    },
+                )
             return
 
         # 板子已正常回报，撤销看门狗
@@ -1571,6 +1764,11 @@ class DialogueServer:
         client.timings["llm_first_ms"] = record.first_token_ms
         client.timings["llm_total_ms"] = record.total_ms
         client.last_reply_text = reply
+        client.last_usage = dict(getattr(record, "usage", None) or {})
+        # 成本：每轮 token 用量落库（prompt+completion，按设备聚合）
+        self._record_usage(client, my_turn, record)
+        # 记忆：从这一轮里提取值得长期保存的信息（规则版，最多 3 条）
+        self._remember(client, record)
 
         # 流式片段逐条下发（客户端可边收边显示）
         for chunk in deltas:
@@ -1693,6 +1891,16 @@ class DialogueServer:
                 if not playback_started:
                     sample_rate = self.tts.last_stream_sample_rate or 24000
                     bytes_per_sec = sample_rate * 2
+                    if client.filler_finished_early:
+                        # 板子已经把填充音会话收尾了（见 ClientSession 注释）。
+                        # 必须清掉旧会话、重新发 playback_start，否则正文 PCM
+                        # 会因板子 s_playing=false 被整段丢弃。
+                        logger.warning(
+                            "正文重开播放会话 turn=%s（填充音已提前收尾）", my_turn
+                        )
+                        await self._stop_filler(client)
+                        client.filler_finished_early = False
+                        playback_session_open = False
                     if playback_session_open:
                         # 填充音已经开过播放会话：正文直接接在后面，
                         # 只需把状态从 FILLER 切到 PLAYING，不再发 playback_start。
@@ -1920,6 +2128,35 @@ class DialogueServer:
             ).to_dict(),
         )
 
+        # 每轮指标：收尾记录。放在 turn_done 之后，``state`` 才是回到 IDLE 的终态。
+        self._record_turn_end(client, reason)
+
+    def _record_turn_end(self, client: ClientSession, reason: str) -> None:
+        """把本轮收尾写进 ``turns.jsonl``（含取消/打断）。
+
+        为什么取消也要写：否则「有 start 无 end」的记录会把一次**主动打断**
+        误判成「卡死」。基线要能区分这两类，指标文件必须自己说清楚。
+        """
+        if not client.turn_id:
+            # 空闲时收到 cancel / 心跳异常等收尾：没有对应轮次，不写。
+            return
+        client.last_finished_turn_id = client.turn_id
+        client.last_finish_reason = reason
+        client.last_finished_at = time.perf_counter()
+        # 重连不失忆：每轮收尾落一次设备历史（失败只告警）。
+        # 必须放在「metrics 为空就 return」之前——单测/无指标部署也要持久化。
+        self._save_history(client)
+        if self.metrics is None:
+            return
+        sample_rate = (
+            getattr(self.tts, "last_stream_sample_rate", None)
+            or self.config.audio_out_sample_rate
+        )
+        try:
+            self.metrics.end(client, reason=reason, sample_rate=sample_rate)
+        except Exception:  # noqa: BLE001 - 指标绝不能打断收尾
+            logger.warning("写轮次指标失败 turn=%s", client.turn_id, exc_info=True)
+
     # ------------------------------------------------------------------
     # 只读 HTTP 监控端点
     # ------------------------------------------------------------------
@@ -2121,6 +2358,40 @@ async def main_async(args: argparse.Namespace) -> int:
             return 2
         logger.info("TTS 就绪: device=%s", info.get("device"))
 
+        # 每轮指标落盘（真机连续多轮验收的唯一机器可读依据）。
+        metrics_path = getattr(args, "metrics_path", "") or os.environ.get(
+            "TURN_METRICS_PATH", ""
+        )
+        default_metrics = str(PROJECT_ROOT / "logs" / "turns.jsonl")
+        metrics = TurnMetrics.from_env(
+            metrics_path or default_metrics,
+            enabled=False if getattr(args, "no_metrics", False) else None,
+        )
+        if metrics is not None:
+            logger.info("每轮指标写入 %s", metrics.path)
+
+        # 设备级对话历史：重连不失忆（阶段二前置）。
+        history = HistoryStore.from_env(
+            str(PROJECT_ROOT / "logs" / "dialogue.db")
+        )
+        if history is not None:
+            logger.info("对话历史落库 %s（每设备 %d 轮）",
+                        history.path, history.max_turns)
+
+        # 长期记忆 + token 成本（阶段二）。同一 SQLite 家族，单独一个文件。
+        memory = MemoryStore.from_env(str(PROJECT_ROOT / "logs" / "memory.db"))
+        if memory is not None:
+            logger.info("长期记忆库 %s（检索 top_k=%d，注入上限 %d 字）",
+                        memory.path, _env_int("MEMORY_TOP_K", 3),
+                        _env_int("MEMORY_MAX_CHARS", 300))
+
+        # 管理 API（记忆 + TTS 引擎网关）。即使记忆关闭也启动：TTS 引擎状态/试听仍可用。
+        from ..memory_api import start_from_env
+
+        memory_api = start_from_env(memory)
+        if memory_api is None:
+            logger.info("管理 API 未启动（MEMORY_API=0 或端口被占用）")
+
         server = DialogueServer(
             cfg,
             llm_client=llm,
@@ -2128,6 +2399,9 @@ async def main_async(args: argparse.Namespace) -> int:
             card=card,
             asr_engine=asr_engine,
             asr_service_url=asr_url,
+            metrics=metrics,
+            history_store=history,
+            memory_store=memory,
         )
         await server.serve()
     return 0
@@ -2161,7 +2435,45 @@ def main() -> int:
             "留空则读环境变量 ASR_SERVICE_URL。"
         ),
     )
+    ap.add_argument(
+        "--metrics-path",
+        default="",
+        help="每轮指标 JSONL 路径（默认 logs/turns.jsonl，也可用 TURN_METRICS_PATH）",
+    )
+    ap.add_argument(
+        "--no-metrics",
+        action="store_true",
+        help="不写每轮指标（排障时刻意关闭用）",
+    )
+    ap.add_argument(
+        "--no-log-file",
+        action="store_true",
+        help="不写 logs/ws_server.log（只输出到控制台）",
+    )
     args = ap.parse_args()
+
+    # 控制台之外再落一份滚动日志：真机排障时控制台会被刷掉，
+    # 而 2026-11-25 的「3 轮 2 次看门狗」结论正是靠人工翻 81KB 的
+    # 重定向文件得出的。日志自己管轮转，避免无限增长。
+    if not args.no_log_file:
+        from logging.handlers import RotatingFileHandler
+
+        log_dir = root / "logs"
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            handler = RotatingFileHandler(
+                log_dir / "ws_server.log",
+                maxBytes=10 * 1024 * 1024,
+                backupCount=5,
+                encoding="utf-8",
+            )
+            handler.setFormatter(
+                logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+            )
+            logging.getLogger().addHandler(handler)
+        except OSError as exc:  # 目录不可写时不影响服务启动
+            logging.getLogger("ws.server").warning("日志文件不可用: %s", exc)
+
     return asyncio.run(main_async(args))
 
 
