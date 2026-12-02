@@ -49,6 +49,12 @@ def safe_remove(path) -> bool:
 
 client = TestClient(main.app)
 
+# 干净检出（CI / 新机器）没有 data/elysia_server.db，而模块级 TestClient 不会触发
+# lifespan 里的 db.init_db()。不建表的话 /api/health/detailed 会因
+# "no such table: chat_sessions" 直接 500（2026-12-01 CI 复现）。
+# 显式建表：幂等，且与真实启动路径一致。
+db.init_db()
+
 # 测试创建过的会话 id：外层 finally 用它**精确**清理记忆库条目。
 # ⚠️ 不要按内容关键词清理 —— 原过滤器里带 "咖啡" 条件，
 # 用户只要记过跟咖啡有关的真实记忆，跑一次测试就会被删掉。
