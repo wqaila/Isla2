@@ -1,8 +1,18 @@
-"""WebSocket 消息协议（客户端与服务端共用）。"""
+"""WebSocket 消息协议（客户端与服务端共用）。
+
+两套音频上行线格式并存（详见 :mod:`server.protocol.stream`）：
+
+- ``FRAME_FORMAT_LEGACY``（12 字节、带 magic）：存量 ``yuanma`` 固件仍在用
+- ``FRAME_FORMAT_STREAM``（8 字节、turn_id/seq/flags/payload_len）：流式上行 v2
+
+``decode_upstream_frame()`` 把两者统一成 :class:`UpstreamFrame`，业务层不必关心版本。
+"""
 
 from .messages import (
     ASR_FINAL,
     ASR_PARTIAL,
+    AUDIO_END,
+    AUDIO_START,
     BINARY_HEADER_SIZE,
     BINARY_MAGIC,
     CANCEL,
@@ -41,6 +51,28 @@ from .messages import (
     validate_inbound,
     validate_text,
 )
+from .stream import (
+    FRAME_FORMAT_AUTO,
+    FRAME_FORMAT_LEGACY,
+    FRAME_FORMAT_STREAM,
+    STREAM_CHUNK_MS,
+    STREAM_FLAG_FINAL,
+    STREAM_FLAG_NONE,
+    STREAM_HEADER_SIZE,
+    STREAM_MAX_PAYLOAD,
+    STREAM_PROTOCOL_VERSION,
+    STREAM_QUEUE_MAX,
+    STREAM_REORDER_WINDOW_S,
+    STREAM_SAMPLE_RATE,
+    STREAM_SILENCE_S,
+    StreamFrame,
+    StreamFrameError,
+    UpstreamFrame,
+    decode_upstream_frame,
+    detect_frame_format,
+    encode_stream_frame,
+    split_stream_payload,
+)
 
 __all__ = [
     "PROTOCOL_VERSION", "BINARY_MAGIC", "BINARY_HEADER_SIZE",
@@ -50,7 +82,16 @@ __all__ = [
     "make_error", "make_hello_ack", "turn_id_to_short",
     "validate_inbound", "validate_text",
     "DEVICE_HELLO", "SERVER_HELLO", "SESSION_START", "RECORDING_START",
-    "RECORDING_STOP", "ASR_PARTIAL", "ASR_FINAL", "LLM_START", "LLM_DELTA",
+    "RECORDING_STOP", "AUDIO_START", "AUDIO_END",
+    "ASR_PARTIAL", "ASR_FINAL", "LLM_START", "LLM_DELTA",
     "LLM_FINAL", "TTS_START", "PLAYBACK_START", "PLAYBACK_DONE", "TURN_DONE",
     "CANCEL", "TURN_CANCELLED", "ERROR", "HEARTBEAT", "HEARTBEAT_ACK",
+    # ---- 流式上行（v2）----
+    "STREAM_PROTOCOL_VERSION", "STREAM_HEADER_SIZE", "STREAM_MAX_PAYLOAD",
+    "STREAM_CHUNK_MS", "STREAM_SAMPLE_RATE", "STREAM_FLAG_NONE",
+    "STREAM_FLAG_FINAL", "STREAM_REORDER_WINDOW_S", "STREAM_SILENCE_S",
+    "STREAM_QUEUE_MAX", "FRAME_FORMAT_AUTO", "FRAME_FORMAT_LEGACY",
+    "FRAME_FORMAT_STREAM", "StreamFrame", "StreamFrameError", "UpstreamFrame",
+    "decode_upstream_frame", "detect_frame_format", "encode_stream_frame",
+    "split_stream_payload",
 ]

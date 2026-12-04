@@ -15,6 +15,15 @@ from .states import (
     IllegalTransitionError,
     State,
 )
+from .stream import (
+    BufferedOfflineBackend,
+    DeviceAudioStreamManager,
+    FunASRStreamingBackend,
+    StreamingASRConfig,
+    TurnASRResult,
+    TurnASRSession,
+    make_backend,
+)
 
 __all__ = [
     "State",
@@ -28,4 +37,12 @@ __all__ = [
     "CHANNEL_REFERENCE",
     "CHANNEL_MIC1",
     "CHANNEL_MIC2",
+    # ---- 流式上行（v2）----
+    "StreamingASRConfig",
+    "TurnASRSession",
+    "TurnASRResult",
+    "DeviceAudioStreamManager",
+    "BufferedOfflineBackend",
+    "FunASRStreamingBackend",
+    "make_backend",
 ]

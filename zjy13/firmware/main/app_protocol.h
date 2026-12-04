@@ -20,6 +20,10 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+/* 包头尺寸等协议常量集中定义在 app_config.h（APP_BINARY_HEADER_SIZE /
+ * APP_STREAM_HEADER_SIZE）。本头文件里的 _Static_assert 要用到它们，
+ * 所以这里必须显式包含，不能依赖调用方的包含顺序。 */
+#include "app_config.h"
 
 /* ===== 二进制帧头 =====
  *
@@ -42,12 +46,38 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(app_bin_header_t) == 12, "二进制帧头必须是 12 字节");
 
+/* ===== 流式上行帧头（v2，8 字节）=====
+ *
+ * 与服务端 server/protocol/stream.py 的 StreamFrame 严格对齐：
+ *   偏移 长 字段
+ *   0    2  turn_id       uint16（端侧生成，1~65535）
+ *   2    2  seq           uint16（轮内序号，从 0 起）
+ *   4    2  flags         uint16（0x0000 普通 / 0x0001 FINAL）
+ *   6    2  payload_len   uint16（≤ APP_STREAM_MAX_PAYLOAD）
+ *   8    N  payload
+ *
+ * 为什么不用旧头：旧头的 turn_id_short 依赖服务端回传的 session_start，
+ * 必须等一个往返才能开传；流式要求"按键即传"，所以轮次号必须端侧自己给。
+ */
+typedef struct __attribute__((packed)) {
+    uint16_t turn_id;
+    uint16_t seq;
+    uint16_t flags;
+    uint16_t payload_len;
+} app_stream_header_t;
+
+_Static_assert(sizeof(app_stream_header_t) == APP_STREAM_HEADER_SIZE,
+               "流式帧头必须是 8 字节");
+
 /* ===== 消息类型（与 messages.py 的常量逐字一致）===== */
 #define APP_MSG_DEVICE_HELLO     "device_hello"
 #define APP_MSG_SERVER_HELLO     "server_hello"
 #define APP_MSG_SESSION_START    "session_start"
 #define APP_MSG_RECORDING_START  "recording_start"
 #define APP_MSG_RECORDING_STOP   "recording_stop"
+/* 流式上行（v2）：按下发 audio_start，松手发 audio_end */
+#define APP_MSG_AUDIO_START      "audio_start"
+#define APP_MSG_AUDIO_END        "audio_end"
 #define APP_MSG_ASR_PARTIAL      "asr_partial"
 #define APP_MSG_ASR_FINAL        "asr_final"
 #define APP_MSG_LLM_START        "llm_start"
@@ -79,6 +109,10 @@ _Static_assert(sizeof(app_bin_header_t) == 12, "二进制帧头必须是 12 字�
 #define APP_ERR_TTS_UNAVAILABLE           "tts_unavailable"
 #define APP_ERR_CANCELLED                 "cancelled"
 #define APP_ERR_INTERNAL                  "internal"
+/* 流式上行（v2）软错误码：设备收到后只记日志，不打断本轮 */
+#define APP_ERR_STREAM_STALE_TURN         "stream_stale_turn"
+#define APP_ERR_STREAM_NO_TURN            "stream_no_turn"
+#define APP_ERR_STREAM_PAYLOAD_TOO_LARGE  "stream_payload_too_large"
 
 /* ===== 帧编解码 ===== */
 
@@ -117,6 +151,48 @@ esp_err_t app_proto_decode_audio(const uint8_t *data, size_t len,
  * 服务端用 zlib.crc32，这里必须得到相同结果，否则二进制帧匹配不上。
  */
 uint32_t app_proto_turn_short(const char *turn_id);
+
+/* ===== 流式上行（v2）===== */
+
+/**
+ * @brief 编码一个流式音频帧（8 字节头 + PCM）。
+ *
+ * @param turn_id      端侧轮次号（1~65535，0 非法）
+ * @param seq          轮内包序号
+ * @param final        是否为尾包（FINAL）
+ * @param payload      PCM 数据
+ * @param payload_len  负载长度（≤ APP_STREAM_MAX_PAYLOAD）
+ * @param[out] out     输出缓冲，至少 APP_STREAM_HEADER_SIZE + payload_len
+ * @param out_cap      输出缓冲容量
+ * @param[out] out_len 实际写入长度
+ *
+ * @return ESP_OK / ESP_ERR_INVALID_ARG / ESP_ERR_INVALID_SIZE / ESP_ERR_NO_MEM
+ */
+esp_err_t app_proto_encode_stream(uint16_t turn_id, uint16_t seq, bool final,
+                                  const void *payload, size_t payload_len,
+                                  uint8_t *out, size_t out_cap, size_t *out_len);
+
+/**
+ * @brief 解析流式帧头（主要供模拟器/自检使用）。
+ */
+esp_err_t app_proto_decode_stream(const uint8_t *data, size_t len,
+                                  app_stream_header_t *hdr);
+
+/**
+ * @brief 构造 audio_start。
+ *
+ * 服务端据此建轮；设备**不等**应答就继续推流（低延迟的关键）。
+ *
+ * @param turn_id 本轮端侧轮次号
+ * @param sample_rate 采样率
+ * @param channels    通道数
+ * @param chunk_ms    分包周期（毫秒）
+ */
+int app_proto_build_audio_start(char *buf, size_t cap, uint16_t turn_id,
+                                int sample_rate, int channels, int chunk_ms);
+
+/** @brief 构造 audio_end（松手）。 */
+int app_proto_build_audio_end(char *buf, size_t cap, uint16_t turn_id);
 
 /* ===== JSON 构造辅助 =====
  *

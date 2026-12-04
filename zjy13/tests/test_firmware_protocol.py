@@ -208,6 +208,105 @@ def test_binary_header_is_12_bytes() -> None:
     assert "_Static_assert(sizeof(app_bin_header_t) == 12" in proto
 
 
+# ----------------------------------------------------------------------
+# 流式上行（v2）一致性
+# ----------------------------------------------------------------------
+
+
+def test_stream_header_size_matches() -> None:
+    """8 字节流式包头：两端必须一致，否则每一包都会解析错位。"""
+    from server.protocol import stream as S
+
+    cfg = _read("app_config.h")
+    assert _c_int(cfg, "APP_STREAM_HEADER_SIZE") == S.STREAM_HEADER_SIZE == 8
+    proto = _read("app_protocol.h")
+    assert "_Static_assert(sizeof(app_stream_header_t) == APP_STREAM_HEADER_SIZE" in proto
+
+
+def test_stream_payload_limit_matches() -> None:
+    """单包 ≤3200 字节（100ms @16k/16bit/mono）。"""
+    from server.protocol import stream as S
+
+    cfg = _read("app_config.h")
+    assert _c_int(cfg, "APP_STREAM_MAX_PAYLOAD") == S.STREAM_MAX_PAYLOAD == 3200
+
+
+def test_stream_chunk_ms_matches() -> None:
+    cfg = _read("app_config.h")
+    from server.protocol import stream as S
+
+    assert _c_int(cfg, "APP_STREAM_CHUNK_MS") == S.STREAM_CHUNK_MS == 100
+
+
+def test_stream_final_flag_matches() -> None:
+    """FINAL 标志位必须与服务端一致，否则尾包识别不了。"""
+    from server.protocol import stream as S
+
+    cfg = _read("app_config.h")
+    assert _c_int(cfg, "APP_STREAM_FLAG_FINAL") == S.STREAM_FLAG_FINAL == 0x0001
+    assert _c_int(cfg, "APP_STREAM_FLAG_NONE") == S.STREAM_FLAG_NONE == 0x0000
+
+
+def test_stream_sample_rate_matches() -> None:
+    from server.protocol import stream as S
+
+    cfg = _read("app_config.h")
+    assert _c_int(cfg, "APP_STREAM_SAMPLE_RATE") == S.STREAM_SAMPLE_RATE == 16000
+
+
+def test_stream_tx_timeout_is_short() -> None:
+    """发送超时必须短（≤300ms）：否则一次网络抖动会阻塞 I2S 采集。"""
+    cfg = _read("app_config.h")
+    timeout = _c_int(cfg, "APP_STREAM_TX_TIMEOUT_MS")
+    assert 50 <= timeout <= 300, f"流式发送超时 {timeout}ms 过长"
+
+
+def test_firmware_uses_audio_start_and_end() -> None:
+    """固件必须用 audio_start/audio_end（v2 信令），且不再等 session_start。"""
+    main = _read("main.c")
+    assert "app_proto_build_audio_start" in main
+    assert "app_proto_build_audio_end" in main
+    # 采集必须在 audio_start 之后立刻开始：不能再出现「等 session_start 超时」的阻塞
+    assert "等待 session_start 超时" not in main
+
+
+def test_firmware_splits_payload_and_marks_final() -> None:
+    """4 通道 100ms = 12800 字节必须切帧，且尾包带 FINAL。"""
+    main = _read("main.c")
+    assert "stream_upload" in main
+    assert "APP_STREAM_MAX_PAYLOAD" in main
+    assert "APP_STREAM_FLAG_FINAL" in _read("app_protocol.c")
+    # 尾包冲刷必须在 audio_end 之前
+    assert main.index("stream_upload(pcm, tail, true") < main.index(
+        "app_proto_build_audio_end"
+    )
+
+
+def test_firmware_uses_short_send_timeout() -> None:
+    """流式路径必须用带超时的发送接口，而不是默认 1 秒的旧接口。"""
+    main = _read("main.c")
+    assert "app_ws_send_bin_timeout" in main
+    net = _read("app_net.c")
+    assert "esp_websocket_client_send_bin" in net
+    assert "timeout_ms" in net
+
+
+def test_stream_error_codes_match() -> None:
+    from server.protocol import ErrorCode
+
+    proto = _read("app_protocol.h")
+    assert _c_str(proto, "APP_ERR_STREAM_STALE_TURN") == ErrorCode.STREAM_STALE_TURN
+    assert _c_str(proto, "APP_ERR_STREAM_NO_TURN") == ErrorCode.STREAM_NO_TURN
+
+
+def test_audio_start_end_messages_match() -> None:
+    from server.protocol import messages as MM
+
+    proto = _read("app_protocol.h")
+    assert _c_str(proto, "APP_MSG_AUDIO_START") == MM.AUDIO_START
+    assert _c_str(proto, "APP_MSG_AUDIO_END") == MM.AUDIO_END
+
+
 def test_endofprompt_not_needed_in_firmware() -> None:
     """固件不碰 TTS，不需要 endofprompt 前缀。
 

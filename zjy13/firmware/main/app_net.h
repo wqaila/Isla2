@@ -71,6 +71,17 @@ esp_err_t app_ws_send_text(const char *text, size_t len);
  */
 esp_err_t app_ws_send_bin(const uint8_t *data, size_t len);
 
+/**
+ * @brief 带超时的二进制发送（流式上行专用）。
+ *
+ * 为什么需要单独的超时版本：录音循环每 100ms 发一包，若沿用 1 秒超时，
+ * 网络抖动时一次发送就能阻塞采集 10 个周期 —— 用户听到的是"卡一下"，
+ * 实际丢的是整段音频。流式路径必须用 200ms 的小超时，
+ * **宁可丢这一包也不阻塞 I2S**（PDF 第二节）。
+ */
+esp_err_t app_ws_send_bin_timeout(const uint8_t *data, size_t len,
+                                  uint32_t timeout_ms);
+
 /** @brief 主动断开。**永久停止**，重连任务会退出。 */
 void app_ws_stop(void);
 

@@ -36,6 +36,9 @@ from ..dialogue.session import ConversationSession
 from ..llm import LLMClient, LLMError
 from ..protocol import (
     ASR_FINAL,
+    ASR_PARTIAL,
+    AUDIO_END,
+    AUDIO_START,
     CANCEL,
     DEVICE_HELLO,
     HEARTBEAT,
@@ -63,9 +66,23 @@ from ..protocol import (
     make_hello_ack,
     validate_inbound,
 )
+from ..protocol.stream import (
+    FRAME_FORMAT_AUTO,
+    FRAME_FORMAT_STREAM,
+    STREAM_FINISH_TIMEOUT_S,
+    UpstreamFrame,
+    decode_upstream_frame,
+)
 from ..tts import TTSClient, TTSConfig, TTSError, TTSUnavailableError
 from .audio import AudioFormat, TurnAudio, encode_pcm16_wav
 from .states import DialogueStateMachine, IllegalTransitionError, State
+from .stream import (
+    DeviceAudioStreamManager,
+    StreamingASRConfig,
+    TurnASRResult,
+    TurnASRSession,
+    make_backend,
+)
 from .turn_metrics import TurnMetrics
 
 logger = logging.getLogger("ws.server")
@@ -308,6 +325,24 @@ class ClientSession:
     #: 改用会话内递增序号，天然单调、绝不重复。
     turn_counter: int = 0
 
+    # ---- 流式上行（v2，2026-12-04 新增）----
+    #: 本轮的流式识别会话（None 表示本轮没启用流式，走整段离线识别）
+    stream: TurnASRSession | None = None
+    #: 轮次仲裁：谁是对端当前唯一活跃的 turn_id（PDF 第六章第 2 节）
+    stream_mgr: DeviceAudioStreamManager = field(default_factory=DeviceAudioStreamManager)
+    #: 流式识别的最终结果（供 ``_run_pipeline`` 直接取用，省掉离线识别）
+    stream_result: TurnASRResult | None = None
+    #: 流式识别出的文本（空串表示不可用，流水线会回退到整段离线识别）
+    stream_text: str = ""
+    #: 静音自动收尾任务（VAD 兜底，保证"用户说完就出结果"）
+    stream_finalize_task: asyncio.Task | None = None
+    #: 对端声明的上行帧格式：``auto``（嗅探）/ ``legacy12`` / ``stream8``
+    frame_format: str = FRAME_FORMAT_AUTO
+    #: 对端是否是流式客户端（会收到 asr_partial 等 v2 才有的下行消息）
+    stream_proto: bool = False
+    #: 对端上报的 uint16 轮次号（流式协议里由端侧生成）
+    device_turn: int = 0
+
     def next_seq(self) -> int:
         self.turn_seq += 1
         return self.turn_seq
@@ -334,6 +369,11 @@ class ClientSession:
         self.end_marker_sent = False
         self.last_asr_text = ""
         self.last_reply_text = ""
+        # 流式状态属于"上一轮"，必须一起清掉：否则上一轮的识别文本会被
+        # 新一轮的 `_run_pipeline` 当成"已识别好"直接拿去问 LLM。
+        self.stream_result = None
+        self.stream_text = ""
+        self.stream_finalize_task = None
         return self.turn_id
 
     def record_error(self, code: str, message: str, *, keep: int = 10) -> None:
@@ -364,6 +404,7 @@ class DialogueServer:
         metrics: TurnMetrics | None = None,
         history_store: HistoryStore | None = None,
         memory_store: MemoryStore | None = None,
+        stream_config: StreamingASRConfig | None = None,
     ) -> None:
         self.config = config
         self.llm = llm_client
@@ -386,6 +427,9 @@ class DialogueServer:
         #: 远端 ASR 服务地址（空表示用本地引擎）。
         #: 2026-11-26 新增，见 ``_transcribe_bytes`` 与 ``--asr-url``。
         self.asr_url = (asr_service_url or "").strip()
+        #: 流式 ASR 配置（2026-12-04）。默认从环境变量读，
+        #: 单测可显式传入 ``StreamingASRConfig(enabled=False)`` 走老链路。
+        self.stream_config = stream_config or StreamingASRConfig.from_env()
         # 音色必须跟着角色卡走，否则开发板听到的声音和终端演示不一致。
         # 优先取角色卡绑定的 tts_voice_id，其次回退到 TTSConfig 的默认音色。
         tts_settings = card.tts_settings() or {}
@@ -807,6 +851,10 @@ class DialogueServer:
         turn_id = client.turn_id
         await self._stop_filler(client)
         self._cancel_playback_timer(client)
+        # 流式会话也要一起丢弃：否则旧轮的推理缓存会继续吃显存，
+        # 且残留在途音频可能被喂进新一轮（PDF 第八章细节 3）。
+        await self._flush_stream(client)
+        client.stream_mgr.reset()
 
         if client.task is not None and not client.task.done():
             client.task.cancel()
@@ -827,7 +875,13 @@ class DialogueServer:
                 type=TURN_CANCELLED,
                 session_id=client.session_id,
                 turn_id=turn_id,
-                payload={"reason": reason},
+                payload={
+                    "reason": reason,
+                    # PDF 第五章「首包即打断」：要求固件立刻停播并清空
+                    # 播放环形缓冲，再开始新一轮采集。旧固件忽略该字段
+                    # （它本来就处理 turn_cancelled → finish_playback）。
+                    "flush_playback": True,
+                },
             ).to_dict(),
         )
 
@@ -1114,6 +1168,10 @@ class DialogueServer:
                 await client.task
             except (asyncio.CancelledError, Exception):  # noqa: BLE001
                 pass
+        # 流式会话持有 GPU 推理缓存，断连必须显式释放，
+        # 否则板子反复重连会把显存一点点吃光（PDF 第八章细节 3）。
+        await self._flush_stream(client)
+        client.stream_mgr.reset()
         client.audio = None
         client.dialogue = None
         client.state.reset()
@@ -1266,6 +1324,8 @@ class DialogueServer:
             DEVICE_HELLO: self._on_hello,
             RECORDING_START: self._on_recording_start,
             RECORDING_STOP: self._on_recording_stop,
+            AUDIO_START: self._on_audio_start,
+            AUDIO_END: self._on_audio_end,
             CANCEL: self._on_cancel,
             PLAYBACK_DONE: self._on_playback_done,
             HEARTBEAT: self._on_heartbeat,
@@ -1285,12 +1345,25 @@ class DialogueServer:
         await handler(client, msg)
 
     async def _on_binary(self, client: ClientSession, data: bytes) -> None:
+        """收上行二进制帧（兼容旧 12 字节帧与流式 8 字节帧）。
+
+        两种格式并存的原因见 ``server/protocol/stream.py``：板上在跑的
+        ``yuanma`` 固件仍是旧帧，升级服务端不能把它弄哑。
+        """
         try:
-            frame = AudioFrame.decode(data)
+            frame = decode_upstream_frame(data, format=client.frame_format)
         except ValueError as exc:
             await self.send_error(client, ErrorCode.BAD_MESSAGE, f"音频帧非法: {exc}")
             return
 
+        if frame.format == FRAME_FORMAT_STREAM:
+            await self._on_stream_frame(client, frame)
+            return
+
+        await self._on_legacy_frame(client, frame)
+
+    async def _on_legacy_frame(self, client: ClientSession, frame: UpstreamFrame) -> None:
+        """旧 12 字节帧的处理路径（行为与升级前一致）。"""
         if frame.msg_type != BinaryType.AUDIO_UP:
             await self.send_error(
                 client, ErrorCode.BAD_MESSAGE, "收到非上行音频帧"
@@ -1306,11 +1379,376 @@ class DialogueServer:
             await self.send_error(client, ErrorCode.NO_SUCH_TURN, "没有进行中的录音")
             return
 
+        # 流式会话也在跑的话，把这一块喂进去（边录边认）。
+        # 旧帧没有 uint16 轮次号，用 turn_id 的 CRC32 校验它属于本轮。
+        session = client.stream
+        if session is not None:
+            from ..protocol import turn_id_to_short
+
+            if client.turn_id and frame.turn_id_short == turn_id_to_short(client.turn_id):
+                session.put(frame.seq, frame.payload)
+            else:
+                logger.debug(
+                    "旧帧 turn_short=0x%08X 不属于当前轮，不喂流式会话",
+                    frame.turn_id_short or 0,
+                )
+
         try:
             client.audio.append(frame.seq, frame.payload)
         except ProtocolError as exc:
             await self.send_error(client, exc.code, exc.message)
             await self._finish_turn(client, reason="audio_overflow")
+
+    async def _on_stream_frame(self, client: ClientSession, frame: UpstreamFrame) -> None:
+        """流式 8 字节帧：按 turn_id 仲裁 → 喂会话 → FINAL 收尾。"""
+        device_turn = frame.turn_id or 0
+        if device_turn <= 0:
+            await self.send_error(
+                client, ErrorCode.BAD_MESSAGE, "流式音频帧缺少有效 turn_id"
+            )
+            return
+
+        if client.state.state != State.RECORDING:
+            # 首帧先于 audio_start 到达（或服务端刚打断完）：按防御性建轮。
+            # PDF 第五章明确要求「收到新 turn_id 的 audio_start **或首帧音频包**
+            # 立即切换」，所以这里不能直接丢。
+            verdict = client.stream_mgr.classify(device_turn)
+            if verdict in ("unknown", "newer"):
+                await self._begin_stream_turn(
+                    client, device_turn=device_turn, implicit=True
+                )
+            if client.state.state != State.RECORDING:
+                logger.debug(
+                    "非录音状态，丢弃流式音频帧 turn=%d seq=%d", device_turn, frame.seq
+                )
+                return
+
+        verdict = client.stream_mgr.classify(device_turn)
+        if verdict == "stale":
+            # 上一轮的迟到包：直接丢，绝不能让旧音频串进新一轮
+            logger.debug(
+                "丢弃过期流式音频帧 turn=%d（当前 turn=%s）",
+                device_turn, client.stream_mgr.active_turn,
+            )
+            return
+        if verdict == "newer" and client.stream_mgr.active_turn is not None:
+            await self._begin_stream_turn(client, device_turn=device_turn, implicit=True)
+        elif verdict == "unknown":
+            await self._begin_stream_turn(client, device_turn=device_turn, implicit=True)
+
+        session = client.stream
+        if session is not None:
+            session.put(frame.seq, frame.payload)
+
+        if client.audio is not None and frame.payload:
+            try:
+                client.audio.append(frame.seq, frame.payload)
+            except ProtocolError as exc:
+                await self.send_error(client, exc.code, exc.message)
+                await self._finish_turn(client, reason="audio_overflow")
+                return
+
+        if frame.final:
+            # 尾包 FINAL：PDF 第三节的「双重结束确认」之一
+            await self._finish_stream(client, reason="final")
+            if client.state.state == State.RECORDING:
+                await self._start_turn_pipeline(client, reason="final_frame")
+
+    # ------------------------------------------------------------------
+    # 流式轮次管理（v2）
+    # ------------------------------------------------------------------
+
+    async def _begin_stream_turn(
+        self,
+        client: ClientSession,
+        *,
+        device_turn: int,
+        implicit: bool = False,
+        sample_rate: int | None = None,
+        channels: int | None = None,
+        bits: int = 16,
+        encoding: str = "pcm_s16le",
+        channel_layout: str = "RMNM",
+    ) -> None:
+        """开启一轮流式对话。
+
+        ``implicit=True`` 表示没有收到 ``audio_start``，是由「首帧音频包」触发的
+        防御性建轮（丢包/乱序时保证对话不哑火）。
+        """
+        logger.info(
+            "流式建轮 turn=%d%s（当前状态 %s）",
+            device_turn, "（隐式，首帧触发）" if implicit else "",
+            client.state.state.value,
+        )
+
+        # 打断：正在播报上一轮时，用户又开口了（PDF 第五章）
+        if client.state.is_busy:
+            if client.state.state in (State.FILLER, State.PLAYING) or client.task is not None:
+                await self._interrupt_for_new_turn(client, reason="barge_in")
+            else:
+                # 处理中（ASR/LLM/TTS）：同样作废旧轮，否则新音频全部作废
+                await self._interrupt_for_new_turn(client, reason="barge_in_busy")
+
+        try:
+            client.state.to(State.RECORDING)
+        except IllegalTransitionError:
+            if client.state.state == State.ERROR:
+                client.state.reset()
+                try:
+                    client.state.to(State.RECORDING)
+                except IllegalTransitionError as exc:
+                    await self.send_error(client, ErrorCode.INTERNAL, str(exc))
+                    return
+            else:
+                await self.send_error(
+                    client, ErrorCode.TURN_BUSY,
+                    f"当前状态 {client.state.state.value} 不接受新录音",
+                )
+                return
+
+        turn_id = client.new_turn()
+        client.device_turn = device_turn
+        client.frame_format = FRAME_FORMAT_STREAM
+        client.stream_proto = True
+        if self.metrics is not None:
+            self.metrics.begin(client, turn_id)
+        self._arm_recording_timer(client, turn_id)
+
+        fmt = AudioFormat(
+            sample_rate=int(sample_rate or self.config.audio_in_sample_rate),
+            channels=int(channels or self.config.audio_in_channels),
+            bits=int(bits or 16),
+            encoding=encoding or "pcm_s16le",
+            channel_layout=channel_layout or "RMNM",
+        )
+        client.audio = TurnAudio(format=fmt)
+        client.stream = self._new_stream_session(client, fmt)
+        displaced = client.stream_mgr.begin(device_turn, client.stream)
+
+        await self.send_json(
+            client,
+            Envelope(
+                type=SESSION_START,
+                session_id=client.session_id,
+                turn_id=turn_id,
+                payload={
+                    "state": State.RECORDING.value,
+                    "device_turn": device_turn,
+                    "streaming": client.stream is not None,
+                    "chunk_ms": 100,
+                },
+            ).to_dict(),
+        )
+        if displaced is not None:
+            logger.info("新轮 %d 已取代旧轮 %d", device_turn, displaced)
+
+    def _new_stream_session(self, client: ClientSession, fmt: AudioFormat):
+        """为本轮创建流式识别会话（不可用时返回 None，退回整段离线识别）。"""
+        backend = make_backend(
+            self.stream_config,
+            transcribe=self._transcribe_bytes,
+        )
+        if backend is None:
+            return None
+
+        async def on_partial(text: str) -> None:
+            if not client.stream_proto or not self.stream_config.partials:
+                return
+            await self.send_json(
+                client,
+                Envelope(
+                    type=ASR_PARTIAL,
+                    session_id=client.session_id,
+                    turn_id=client.turn_id,
+                    seq=client.next_seq(),
+                    payload={"text": text, "live": True},
+                ).to_dict(),
+            )
+
+        async def on_silence() -> None:
+            # VAD 兜底：用户说完但没松手/结束包丢了，服务端自己收尾
+            await self._auto_finalize_turn(client, client.turn_id)
+
+        session = TurnASRSession(
+            turn_id=client.turn_id,
+            device_turn=client.device_turn,
+            backend=backend,
+            fmt=fmt,
+            on_partial=on_partial,
+            on_silence=on_silence,
+            reorder_window_s=self.stream_config.reorder_window_s,
+            silence_s=self.stream_config.silence_s,
+            queue_max=self.stream_config.queue_max,
+        )
+        session.start()
+        return session
+
+    async def _on_audio_start(
+        self, client: ClientSession, msg: dict[str, Any]
+    ) -> None:
+        """``audio_start``：端侧按下按键即发，**不等** session_start 往返。"""
+        raw_turn = msg.get("turn_id", 0)
+        try:
+            device_turn = int(raw_turn) & 0xFFFF
+        except (TypeError, ValueError):
+            device_turn = 0
+        if device_turn <= 0:
+            await self.send_error(
+                client, ErrorCode.BAD_MESSAGE, "audio_start 缺少有效 turn_id"
+            )
+            return
+
+        verdict = client.stream_mgr.classify(device_turn)
+        if verdict == "stale":
+            await self.send_error(
+                client, ErrorCode.STREAM_STALE_TURN,
+                f"turn_id={device_turn} 已过期（当前 {client.stream_mgr.active_turn}）",
+            )
+            return
+
+        if client.state.state == State.RECORDING and verdict == "active":
+            # 重复的 audio_start（固件重发）：忽略，避免把已收音频清空
+            logger.info("重复的 audio_start turn=%d，忽略", device_turn)
+            return
+
+        await self._begin_stream_turn(
+            client,
+            device_turn=device_turn,
+            sample_rate=int(msg.get("sample_rate", self.config.audio_in_sample_rate)),
+            channels=int(msg.get("channels", self.config.audio_in_channels)),
+            bits=int(msg.get("bits", 16)),
+            encoding=str(msg.get("encoding", "pcm_s16le")),
+            channel_layout=str(msg.get("channel_layout", "RMNM")),
+        )
+
+    async def _on_audio_end(self, client: ClientSession, msg: dict[str, Any]) -> None:
+        """``audio_end``：松手。与尾包 FINAL 共同构成「双重结束确认」。"""
+        if client.state.state != State.RECORDING:
+            # 重复/迟到：软忽略（回 error 会让固件无条件复位，见 _on_playback_done）
+            logger.info(
+                "忽略 audio_end（状态 %s）turn=%s",
+                client.state.state.value, client.turn_id,
+            )
+            return
+        raw_turn = msg.get("turn_id")
+        if raw_turn is not None:
+            try:
+                if int(raw_turn) & 0xFFFF not in (0, client.device_turn):
+                    logger.info(
+                        "忽略不匹配的 audio_end turn=%s（当前 %s）",
+                        raw_turn, client.device_turn,
+                    )
+                    return
+            except (TypeError, ValueError):
+                pass
+
+        await self._finish_stream(client, reason="audio_end")
+        await self._start_turn_pipeline(client, reason="audio_end")
+
+    async def _flush_stream(self, client: ClientSession) -> None:
+        """丢弃当前流式会话（打断 / 取消 / 断开连接）。
+
+        必须释放推理缓存：``paraformer-zh-streaming`` 的 cache 字典带着本轮
+        的编码器状态，留着既占显存又可能污染下一轮（PDF 第四节）。
+        """
+        session = client.stream
+        client.stream = None
+        client.stream_result = None
+        client.stream_text = ""
+        if session is None:
+            return
+        try:
+            await session.cancel(reason="interrupted")
+        except Exception:  # noqa: BLE001
+            logger.debug("取消流式会话失败 turn=%s", client.turn_id, exc_info=True)
+
+    async def _finish_stream(self, client: ClientSession, *, reason: str) -> None:
+        """收尾当前流式会话（幂等：audio_end / FINAL 帧 / 静音都会调）。"""
+        session = client.stream
+        if session is None:
+            return
+        # 先摘掉引用：后续并发调用会看到 None 直接返回，避免重复收尾
+        client.stream = None
+        t0 = time.perf_counter()
+        try:
+            result = await session.finish(
+                reason=reason, timeout=STREAM_FINISH_TIMEOUT_S
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("流式识别收尾异常 turn=%s: %s", client.turn_id, exc)
+            client.stream_result = None
+            client.stream_text = ""
+            return
+
+        client.stream_result = result
+        client.stream_text = result.text
+        client.timings["asr_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        logger.info(
+            "流式识别完成 turn=%s 原因=%s 后端=%s 块=%d 时长=%.2fs 耗时=%.0fms 文本=%r",
+            client.turn_id, reason, result.backend, result.stats.frames,
+            result.duration_s, (time.perf_counter() - t0) * 1000,
+            (result.text or "")[:40],
+        )
+        if result.stats.gaps or result.stats.overflow or result.stats.duplicates:
+            logger.info(
+                "流式传输统计 turn=%s %s", client.turn_id, result.stats.to_dict()
+            )
+
+    async def _auto_finalize_turn(self, client: ClientSession, turn_id: str) -> None:
+        """静音兜底收尾：服务端自己把这一轮推进到 LLM。"""
+        if client.turn_id != turn_id:
+            return
+        if client.state.state != State.RECORDING:
+            return
+        # 已经有流水线在跑（说明 audio_end/recording_stop 先到了）：
+        # 别再补一条 turn_cancelled，否则板子会把刚开播的音频打断。
+        if client.task is not None and not client.task.done():
+            return
+        logger.info(
+            "静音超时自动收尾 turn=%s（已 %.0fms 无音频）",
+            turn_id, self.stream_config.silence_s * 1000,
+        )
+        # 端侧可能还在推流：先通知它停，再走流水线
+        await self.send_json(
+            client,
+            Envelope(
+                type=TURN_CANCELLED,
+                session_id=client.session_id,
+                turn_id=turn_id,
+                payload={
+                    "reason": "silence_timeout",
+                    "flush_playback": False,
+                    "keep_listening": False,
+                },
+            ).to_dict(),
+        )
+        await self._finish_stream(client, reason="silence")
+        await self._start_turn_pipeline(client, reason="silence")
+
+    async def _start_turn_pipeline(self, client: ClientSession, *, reason: str) -> None:
+        """把已结束录音的一轮交给 ASR→LLM→TTS 流水线（带重复保护）。"""
+        self._cancel_recording_timer(client)
+        if client.task is not None and not client.task.done():
+            logger.warning(
+                "重复收尾 turn=%s（%s），忽略（已有流水线在跑）",
+                client.turn_id, reason,
+            )
+            return
+        audio = client.audio
+        has_stream_text = bool((client.stream_text or "").strip())
+        if (audio is None or audio.chunks == 0) and not has_stream_text:
+            await self._finish_turn(client, reason="empty_audio")
+            await self.send_error(client, ErrorCode.ASR_EMPTY, "没有收到音频数据")
+            return
+        logger.info(
+            "录音结束 turn=%s 原因=%s 块=%d 字节=%d 乱序=%d 重复=%d",
+            client.turn_id, reason,
+            audio.chunks if audio else 0,
+            audio.total_bytes if audio else 0,
+            audio.out_of_order if audio else 0,
+            audio.duplicates if audio else 0,
+        )
+        client.task = asyncio.create_task(self._process_turn(client))
 
     # ------------------------------------------------------------------
     # 消息处理
@@ -1327,8 +1765,20 @@ class DialogueServer:
 
         client.device_id = str(msg.get("device_id", ""))[:64]
         client.hello_done = True
+        # 流式能力协商（2026-12-04）：
+        #   audio_frame = "stream8"  → 显式声明 8 字节流式帧（跳过嗅探）
+        #   streaming   = true       → 收 asr_partial 等 v2 下行消息
+        # 旧固件什么都不发，保持 auto 嗅探 + 不下发 partial。
+        declared = str(msg.get("audio_frame", "")).strip().lower()
+        if declared in ("legacy12", "stream8"):
+            client.frame_format = declared  # type: ignore[assignment]
+        client.stream_proto = bool(
+            msg.get("streaming", False)
+        ) or client.frame_format == FRAME_FORMAT_STREAM
         logger.info(
-            "设备握手 device=%s firmware=%s", client.device_id, msg.get("firmware")
+            "设备握手 device=%s firmware=%s audio_frame=%s streaming=%s",
+            client.device_id, msg.get("firmware"),
+            client.frame_format, client.stream_proto,
         )
         await self.send_json(
             client,
@@ -1418,9 +1868,14 @@ class DialogueServer:
             channel_layout=str(msg.get("channel_layout", "RMNM")),
         )
         client.audio = TurnAudio(format=fmt)
+        # 旧协议也能享受"边收边认"：这里就把流式会话建起来，
+        # 松手时直接取识别结果，省掉整段离线识别的那段等待。
+        # 旧固件不会收到 asr_partial（stream_proto 为 False）。
+        client.stream = self._new_stream_session(client, fmt)
 
         logger.info(
-            "开始录音 turn=%s fmt=%s", turn_id, fmt.describe()
+            "开始录音 turn=%s fmt=%s 流式=%s",
+            turn_id, fmt.describe(), client.stream is not None,
         )
         await self.send_json(
             client,
@@ -1458,18 +1913,10 @@ class DialogueServer:
             )
             return
 
-        audio = client.audio
-        if audio is None or audio.chunks == 0:
-            await self._finish_turn(client, reason="empty_audio")
-            await self.send_error(client, ErrorCode.ASR_EMPTY, "没有收到音频数据")
-            return
-
-        logger.info(
-            "录音结束 turn=%s 块=%d 字节=%d 乱序=%d 重复=%d",
-            client.turn_id, audio.chunks, audio.total_bytes,
-            audio.out_of_order, audio.duplicates,
-        )
-        client.task = asyncio.create_task(self._process_turn(client))
+        # 先收尾流式识别（拿到边收边认的文本），再进流水线。
+        # 流式不可用时 _finish_stream 直接返回，流水线照旧走整段离线识别。
+        await self._finish_stream(client, reason="recording_stop")
+        await self._start_turn_pipeline(client, reason="recording_stop")
 
     async def _on_cancel(self, client: ClientSession, msg: dict[str, Any]) -> None:
         turn_id = str(msg.get("turn_id", client.turn_id))
@@ -1481,6 +1928,8 @@ class DialogueServer:
         # 残留填充音帧会被打上新一轮的 turn_short，
         # 从而通过固件的轮次校验 —— 新一轮开头混入上一轮的语气词。
         await self._stop_filler(client)
+        await self._flush_stream(client)
+        client.stream_mgr.reset()
         if client.task and not client.task.done():
             client.task.cancel()
             try:
@@ -1669,36 +2118,63 @@ class DialogueServer:
         # 注意：填充音已把状态置为 FILLER，转换表允许 FILLER → ASR_PROCESSING。
         client.state.to(State.ASR_PROCESSING)
         audio = client.audio
-        assert audio is not None
         asr_t0 = time.perf_counter()
 
-        try:
-            mono = audio.to_mono_16k()
-        except Exception as exc:  # noqa: BLE001
-            await self.send_error(client, ErrorCode.ASR_FAILED, f"音频转换失败: {exc}")
-            await self._finish_turn(client, reason="audio_convert_failed")
-            return
-
-        if mono.size == 0:
-            await self.send_error(client, ErrorCode.ASR_EMPTY, "音频为空")
-            await self._finish_turn(client, reason="empty")
-            return
-
-        duration = mono.size / 16000
+        # 流式优先（2026-12-04）：`_finish_stream` 已在松手瞬间拿到全句，
+        # 这里直接用，省掉「整段转换 + 整段识别」那段 0.5~1.5s 的等待。
+        stream_result = client.stream_result
+        stream_text = (client.stream_text or "").strip()
         text = ""
-        # 远端 ASR（ASR_SERVICE_URL）也算「已配置」，不能只看本地引擎。
-        if self.asr is None and not self.asr_url:
-            logger.warning("ASR 引擎未配置，跳过识别")
+        duration = 0.0
+
+        if stream_text and stream_result is not None:
+            text = stream_text
+            duration = stream_result.duration_s
+            # 流式路径的 asr_ms 已经在 `_finish_stream` 里记过了（松手→出全句），
+            # 这里是纯查表，不能再覆盖成一个接近 0 的假数字。
+            if client.timings.get("asr_ms") is None:
+                client.timings["asr_ms"] = round(
+                    (time.perf_counter() - asr_t0) * 1000.0, 1
+                )
+            logger.info(
+                "ASR 命中流式结果 turn=%s 后端=%s 收尾=%s 时长=%.2fs 文本=%r",
+                my_turn, stream_result.backend, stream_result.reason,
+                duration, text[:40],
+            )
         else:
+            if audio is None:
+                await self.send_error(client, ErrorCode.ASR_EMPTY, "音频为空")
+                await self._finish_turn(client, reason="empty")
+                return
+
             try:
-                wav = encode_pcm16_wav(mono, 16000)
-                text = await asyncio.to_thread(self._transcribe_bytes, wav)
+                mono = audio.to_mono_16k()
             except Exception as exc:  # noqa: BLE001
                 await self.send_error(
-                    client, ErrorCode.ASR_FAILED, f"识别失败: {exc}"
+                    client, ErrorCode.ASR_FAILED, f"音频转换失败: {exc}"
                 )
-                await self._finish_turn(client, reason="asr_failed")
+                await self._finish_turn(client, reason="audio_convert_failed")
                 return
+
+            if mono.size == 0:
+                await self.send_error(client, ErrorCode.ASR_EMPTY, "音频为空")
+                await self._finish_turn(client, reason="empty")
+                return
+
+            duration = mono.size / 16000
+            # 远端 ASR（ASR_SERVICE_URL）也算「已配置」，不能只看本地引擎。
+            if self.asr is None and not self.asr_url:
+                logger.warning("ASR 引擎未配置，跳过识别")
+            else:
+                try:
+                    wav = encode_pcm16_wav(mono, 16000)
+                    text = await asyncio.to_thread(self._transcribe_bytes, wav)
+                except Exception as exc:  # noqa: BLE001
+                    await self.send_error(
+                        client, ErrorCode.ASR_FAILED, f"识别失败: {exc}"
+                    )
+                    await self._finish_turn(client, reason="asr_failed")
+                    return
 
         if not text.strip():
             await self.send_error(client, ErrorCode.ASR_EMPTY, "未识别到有效语音")

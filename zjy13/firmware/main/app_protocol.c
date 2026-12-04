@@ -81,6 +81,108 @@ esp_err_t app_proto_encode_audio(uint16_t seq, uint32_t turn_short,
     return ESP_OK;
 }
 
+/* -------------------------------------------------------------------
+ * 流式上行（v2）：8 字节包头
+ * ------------------------------------------------------------------- */
+
+esp_err_t app_proto_encode_stream(uint16_t turn_id, uint16_t seq, bool final,
+                                  const void *payload, size_t payload_len,
+                                  uint8_t *out, size_t out_cap, size_t *out_len)
+{
+    if (out == NULL || out_len == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (turn_id == 0) {
+        /* 0 是服务端的"无效轮次"哨兵值，发出去会被直接丢弃 */
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (payload_len > APP_STREAM_MAX_PAYLOAD) {
+        /* 4 通道 100ms = 12800 字节，调用方必须自己先切块 */
+        ESP_LOGE(TAG, "流式负载过大: %u > %d", (unsigned)payload_len,
+                 APP_STREAM_MAX_PAYLOAD);
+        return ESP_ERR_INVALID_SIZE;
+    }
+    const size_t total = APP_STREAM_HEADER_SIZE + payload_len;
+    if (out_cap < total) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    /* 手写小端序列化，理由同旧帧：不依赖编译器对 packed 结构体的假设 */
+    out[0] = (uint8_t)(turn_id & 0xFF);
+    out[1] = (uint8_t)((turn_id >> 8) & 0xFF);
+    out[2] = (uint8_t)(seq & 0xFF);
+    out[3] = (uint8_t)((seq >> 8) & 0xFF);
+    const uint16_t flags = final ? APP_STREAM_FLAG_FINAL : APP_STREAM_FLAG_NONE;
+    out[4] = (uint8_t)(flags & 0xFF);
+    out[5] = (uint8_t)((flags >> 8) & 0xFF);
+    out[6] = (uint8_t)(payload_len & 0xFF);
+    out[7] = (uint8_t)((payload_len >> 8) & 0xFF);
+
+    if (payload_len > 0) {
+        if (payload == NULL) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        memcpy(out + APP_STREAM_HEADER_SIZE, payload, payload_len);
+    }
+    *out_len = total;
+    return ESP_OK;
+}
+
+esp_err_t app_proto_decode_stream(const uint8_t *data, size_t len,
+                                  app_stream_header_t *hdr)
+{
+    if (data == NULL || hdr == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (len < APP_STREAM_HEADER_SIZE) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    hdr->turn_id = (uint16_t)(data[0] | (data[1] << 8));
+    hdr->seq = (uint16_t)(data[2] | (data[3] << 8));
+    hdr->flags = (uint16_t)(data[4] | (data[5] << 8));
+    hdr->payload_len = (uint16_t)(data[6] | (data[7] << 8));
+
+    if (hdr->turn_id == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (hdr->payload_len > APP_STREAM_MAX_PAYLOAD) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    if (len - APP_STREAM_HEADER_SIZE < hdr->payload_len) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return ESP_OK;
+}
+
+int app_proto_build_audio_start(char *buf, size_t cap, uint16_t turn_id,
+                                int sample_rate, int channels, int chunk_ms)
+{
+    if (buf == NULL || cap == 0) {
+        return -1;
+    }
+    const int n = snprintf(
+        buf, cap,
+        "{\"type\":\"%s\",\"protocol_version\":%d,\"turn_id\":%u,"
+        "\"sample_rate\":%d,\"channels\":%d,\"bits\":16,"
+        "\"encoding\":\"pcm_s16le\",\"chunk_ms\":%d,\"streaming\":true,"
+        "\"audio_frame\":\"stream8\"}",
+        APP_MSG_AUDIO_START, APP_PROTOCOL_VERSION, (unsigned)turn_id,
+        sample_rate, channels, chunk_ms);
+    return (n > 0 && (size_t)n < cap) ? n : -1;
+}
+
+int app_proto_build_audio_end(char *buf, size_t cap, uint16_t turn_id)
+{
+    if (buf == NULL || cap == 0) {
+        return -1;
+    }
+    const int n = snprintf(
+        buf, cap,
+        "{\"type\":\"%s\",\"protocol_version\":%d,\"turn_id\":%u}",
+        APP_MSG_AUDIO_END, APP_PROTOCOL_VERSION, (unsigned)turn_id);
+    return (n > 0 && (size_t)n < cap) ? n : -1;
+}
+
 esp_err_t app_proto_decode_audio(const uint8_t *data, size_t len,
                                  app_bin_header_t *hdr)
 {

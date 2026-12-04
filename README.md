@@ -11,10 +11,10 @@
 ![Android](https://img.shields.io/badge/Android-Kotlin-3DDC84?logo=kotlin&logoColor=white)
 ![CUDA](https://img.shields.io/badge/CUDA-12.8-76B900?logo=nvidia&logoColor=white)
 ![Projects](https://img.shields.io/badge/子项目-12_个-blue)
-![Tests](https://img.shields.io/badge/单元测试-682_+_692-brightgreen)
-![Version](https://img.shields.io/badge/版本-4.18.0-e88bb5)
+![Tests](https://img.shields.io/badge/单元测试-766_+_776-brightgreen)
+![Version](https://img.shields.io/badge/版本-4.19.0-e88bb5)
 
-**当前里程碑**：[`v4.18.0`](../../releases) —— 同义检索 + 记忆质量评测：三路混合、48 条用例、CI 阈值（2026-12-01）
+**当前里程碑**：[`v4.19.0`](../../releases) —— 流式音频上传 + 实时识别（v2）：8 字节包头、边录边传、抢话打断（2026-12-04）
 
 </div>
 
@@ -372,7 +372,7 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 
 | 文档 | 内容 |
 |---|---|
-| [`版本迭代史.md`](docs/版本迭代史.md) | **项目历程与版本迭代史**：`1.0.0`（2026-07-01）→ `4.18.0`（2026-12-01），含版本号判定规则、全局总表、时间线与逐版本详情。**已补打 7 个里程碑 tag** |
+| [`版本迭代史.md`](docs/版本迭代史.md) | **项目历程与版本迭代史**：`1.0.0`（2026-07-01）→ `4.19.0`（2026-12-04），含版本号判定规则、全局总表、时间线与逐版本详情。**已补打 7 个里程碑 tag** |
 | [`30_DAILY_SUMMARY_2026-11-19.md`](docs/30_DAILY_SUMMARY_2026-11-19.md) | **最新**：真机联调闭环 + 4 个 P0 级静默失效修复 + 界面主题化；含诚实记录的失败与被推翻结论 |
 | [`代码审查报告.md`](docs/代码审查报告.md) | 静态审查 zjy2/5/6/7/8/9，正文 **106 项**（严重 2 / 高 32 / 中 52 / 低 20）。⚠️ 写于 2026-09-21，无修复状态跟踪 |
 | [`代码审查报告-zjy13-yuanma.md`](docs/代码审查报告-zjy13-yuanma.md) | zjy13 与 yuanma，**高 15 / 中 41 / 低 15 条编号**（11-05 初版 + 11-09 补充审计） |
@@ -482,6 +482,27 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 ---
 
 ## 🗓 最近更新
+
+### 2026-12-04 — 流式音频上传 + 实时识别（`v4.19.0`）
+
+把「录完一整段再上传、服务端从头识别」的串行链路，改成「端侧边录边传 +
+服务端边收边认」的并行流水线：
+
+- **8 字节上行包头**（`turn_id`/`seq`/`flags`/`payload_len`），轮次号由**端侧自增**，
+  按下按键即可开传，不再等 `session_start` 往返；
+- **100ms 小包直发**：2 通道 6400 字节切 2 帧（≤3200），发送缓冲固定 3208 字节复用；
+  发送超时压到 200ms —— 宁丢一包也不阻塞麦克风采集；
+- **服务端三层流水线**：轮次仲裁（uint16 串行号比较，支持 `65535→1` 回绕）→
+  有界队列会话（100 帧上限、40ms 乱序重排）→ 可替换推理后端；
+- **三重收尾兜底**：FINAL 尾包 / `audio_end` / 静音 900ms，任一条到达即出全句；
+- **抢话打断**：新轮首包立即切断旧轮 TTS 并清播放缓冲，设备侧「先静音后采集」防回声。
+
+两套固件（`zjy13/firmware` 精简版、`yuanma` 的 `ai_pet_badge`）**都已改造并烧录**。
+`.venv` **766 passed**、`.venv-asr` **776 passed**（新增 84 个用例）。
+
+> ⚠️ 两套固件分区表不同（`0x10000`/4MB vs `0x20000`/9MB），**不要混用 `flash_args`**。
+> 详见 [`zjy13/docs/STREAMING-UPGRADE.md`](zjy13/docs/STREAMING-UPGRADE.md)
+> 与 [`zjy13/docs/WORKLOG-2026-12-04.md`](zjy13/docs/WORKLOG-2026-12-04.md)。
 
 ### 2026-12-01（凌晨）— 同义检索 + 记忆质量评测（`v4.18.0`）
 

@@ -62,6 +62,27 @@
 #define APP_BINARY_MAGIC       0xA5
 #define APP_BINARY_HEADER_SIZE 12
 
+/* ===== 流式上行（v2，见 server/protocol/stream.py）=====
+ *
+ * 与旧协议的区别：不带 magic、包头缩到 8 字节，turn_id 由**端侧**生成
+ * （按下按键立刻能传，不等服务端回 session_start，省一次 RTT）。
+ *
+ *   偏移 长 字段
+ *   0    2  turn_id       uint16，本连接内单调递增（1~65535，0 保留）
+ *   2    2  seq           轮内包序号，从 0 起
+ *   4    2  flags         0x0000 普通块 / 0x0001 尾包 FINAL
+ *   6    2  payload_len   ≤ 3200
+ *   8    N  PCM s16le
+ */
+#define APP_STREAM_HEADER_SIZE   8
+#define APP_STREAM_MAX_PAYLOAD   3200   /* 100ms @16k/16bit/mono */
+#define APP_STREAM_CHUNK_MS      100    /* 攒满 100ms 就发（PDF 第二节） */
+#define APP_STREAM_SAMPLE_RATE   16000
+#define APP_STREAM_FLAG_NONE     0x0000
+#define APP_STREAM_FLAG_FINAL    0x0001
+/* 发送超时：必须短。网络抖动时宁可丢包也不能阻塞 I2S 采集（PDF 第二节）。 */
+#define APP_STREAM_TX_TIMEOUT_MS 200
+
 #define APP_BIN_TYPE_AUDIO_UP    0x01   /* 板子 → 电脑：录音 */
 #define APP_BIN_TYPE_AUDIO_DOWN  0x02   /* 电脑 → 板子：TTS */
 
@@ -104,3 +125,8 @@
 
 /* 上行录音缓冲 */
 #define APP_RECORD_RING_MS        200
+
+/* 流式上行：单轮最多缓存多少个 100ms 块（仅用于日志与上限保护）。
+ * 真正的音频在采集线程里攒满一个 APP_STREAM_CHUNK_MS 就立刻发出，
+ * 本地不囤整段（PDF 第一章）。 */
+#define APP_STREAM_MAX_TURN_MS    60000

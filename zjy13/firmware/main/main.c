@@ -53,10 +53,15 @@ static EventGroupHandle_t s_turn_events;
 
 typedef struct {
     char     session_id[48];
-    char     turn_id[48];      /* 当前轮次，来自 session_start */
-    uint32_t turn_short;       /* turn_id 的 CRC32，用于二进制帧头 */
+    char     turn_id[48];      /* 当前轮次（服务端回传，用于展示与 playback_done） */
+    uint32_t turn_short;       /* turn_id 的 CRC32（旧协议帧头用） */
 
-    uint16_t send_seq;         /* 上行块序号 */
+    /* ---- 流式上行（v2）---- */
+    uint16_t device_turn;      /* 端侧轮次号，本连接内单调递增（1~65535） */
+    uint16_t stream_seq;       /* 本轮已发包数 */
+    uint32_t stream_bytes;     /* 本轮已发字节数 */
+
+    uint16_t send_seq;         /* 旧协议的上行块序号 */
 
     /* 下行音频统计，用于 playback_done 校验 */
     uint32_t recv_bytes;
@@ -89,14 +94,72 @@ typedef struct {
 
 static record_bufs_t s_rec_bufs;
 
+/* ===================================================================
+ * 流式上行（v2）：100ms 小块直发
+ * =================================================================== */
+
+/**
+ * @brief 把一段任意长度的 PCM 切成 ≤3200 字节的流式帧发出去。
+ *
+ * 为什么要切：4 通道 100ms = 12800 字节，远超协议单包上限 3200。
+ * 拆成 4 帧后单帧只有 3.2KB，固件侧只需一块 3208 字节的静态缓冲反复复用，
+ * 不会在录音循环里反复申请堆内存（PDF 第二节「静态内存复用」）。
+ *
+ * @param pcm         PCM 起始地址
+ * @param bytes       总字节数（可以是 0，配合 final 发一个纯尾包）
+ * @param final_block 为 true 时，最后一帧打上 FINAL 标志
+ * @param turn        本轮端侧轮次号
+ * @param[in,out] seq 轮内序号，按实际发出的帧数推进
+ */
+static esp_err_t stream_upload(const uint8_t *pcm, size_t bytes,
+                               bool final_block, uint16_t turn,
+                               uint16_t *seq)
+{
+    size_t off = 0;
+    do {
+        size_t n = bytes - off;
+        if (n > APP_STREAM_MAX_PAYLOAD) {
+            n = APP_STREAM_MAX_PAYLOAD;
+        }
+        const bool fin = final_block && (off + n >= bytes);
+
+        size_t total = 0;
+        esp_err_t err = app_proto_encode_stream(
+            turn, *seq, fin, pcm + off, n, s_rec_bufs.frame,
+            APP_STREAM_HEADER_SIZE + APP_STREAM_MAX_PAYLOAD, &total);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "流式帧编码失败: %s", esp_err_to_name(err));
+            return err;
+        }
+
+        /* 关键：200ms 短超时。网络抖动时宁可丢这一包，
+         * 也绝不能让 I2S 采集线程卡住（PDF 第二节「非阻塞发送」）。 */
+        err = app_ws_send_bin_timeout(s_rec_bufs.frame, total,
+                                      APP_STREAM_TX_TIMEOUT_MS);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "流式帧发送失败 seq=%u", (unsigned)*seq);
+            return err;
+        }
+
+        (*seq)++;
+        off += n;
+    } while (off < bytes);
+    return ESP_OK;
+}
+
 static void record_task(void *arg)
 {
     (void)arg;
 
+    /* 这两个变量必须声明在第一个 goto 之前：cleanup 分支要用它们判断
+     * "有没有残余音频要刷尾包"、"发送是否已经失败过"。 */
+    size_t filled = 0;      /* 当前 100ms 块里已攒到的字节数 */
+    bool send_ok = true;    /* 上传链路是否仍然健康 */
+
     /* 40ms @ 16kHz 4ch 16bit = 5120 字节 */
     const size_t chunk_bytes =
         (size_t)(APP_MIC_SAMPLE_RATE * APP_MIC_CHANNELS * 2) *
-        APP_AUDIO_CHUNK_MS / 1000;
+        APP_STREAM_CHUNK_MS / 1000;
 
     uint8_t *pcm = s_rec_bufs.pcm;
     uint8_t *frame = s_rec_bufs.frame;
@@ -105,89 +168,84 @@ static void record_task(void *arg)
         goto cleanup;
     }
 
-    /* 关键：先告知服务端开始录音并等它分配 turn。
-     * 原实现直接采集上传，服务端没有本轮上下文，turn_id 为空、
-     * CRC 为 0，音频会被判为无效或被丢弃。 */
+    /* 端侧轮次号：单调递增，0 保留为无效值。
+     *
+     * 为什么必须端侧生成（而不是等服务端回 turn_id）：
+     *   PDF 第二节要求「按下按键就开始传」，等 session_start 会多一个往返；
+     *   而且 65535 之后要保持循环回绕，服务端按 uint16 串行号比较，
+     *   能正确识别「回绕后的新轮」。 */
+    s_rt.device_turn++;
+    if (s_rt.device_turn == 0) {
+        s_rt.device_turn = 1;
+    }
+    s_rt.stream_seq = 0;
+    s_rt.stream_bytes = 0;
+
+    /* 1) 通知服务端开轮（不等应答，直接开采集） */
     {
-        char req[192];
-        int n = app_proto_build_recording_start(
-            req, sizeof(req), APP_MIC_SAMPLE_RATE, APP_MIC_CHANNELS, 16,
-            "pcm_s16le", APP_MIC_LAYOUT);
+        char req[224];
+        int n = app_proto_build_audio_start(
+            req, sizeof(req), s_rt.device_turn, APP_STREAM_SAMPLE_RATE,
+            APP_MIC_CHANNELS, APP_STREAM_CHUNK_MS);
         if (n <= 0) {
-            ESP_LOGE(TAG, "构造 recording_start 失败");
+            ESP_LOGE(TAG, "构造 audio_start 失败");
             goto cleanup;
         }
         xEventGroupClearBits(s_turn_events, TURN_SESSION_BIT);
         if (app_ws_send_text(req, (size_t)n) != ESP_OK) {
-            ESP_LOGE(TAG, "发送 recording_start 失败");
+            ESP_LOGE(TAG, "发送 audio_start 失败");
             goto cleanup;
         }
     }
 
-    /* 等 session_start：服务端返回 turn_id 后才允许上传音频 */
-    const EventBits_t bits = xEventGroupWaitBits(
-        s_turn_events, TURN_SESSION_BIT, pdTRUE, pdFALSE,
-        pdMS_TO_TICKS(5000));
-    if ((bits & TURN_SESSION_BIT) == 0) {
-        ESP_LOGE(TAG, "等待 session_start 超时，取消本轮录音");
-        goto cleanup;
-    }
-    if (s_rt.turn_id[0] == '\0') {
-        ESP_LOGE(TAG, "session_start 未返回 turn_id");
-        goto cleanup;
-    }
-    ESP_LOGI(TAG, "本轮 turn_id=%s，开始采集", s_rt.turn_id);
-
-    /* 采集必须在拿到 turn_id 之后才开始，否则帧头 CRC 对不上 */
+    /* 2) 立刻开采集：这是「松手即思考」的关键，省掉一次 RTT */
     if (app_audio_record_start() != ESP_OK) {
         ESP_LOGE(TAG, "采集启动失败");
         goto cleanup;
     }
 
-    s_rt.send_seq = 0;
-    ESP_LOGI(TAG, "录音开始，块 %u 字节 / %d ms", (unsigned)chunk_bytes,
-             APP_AUDIO_CHUNK_MS);
+    ESP_LOGI(TAG, "流式录音开始 turn=%u，块 %u 字节 / %d ms",
+             (unsigned)s_rt.device_turn, (unsigned)chunk_bytes,
+             APP_STREAM_CHUNK_MS);
 
-    uint32_t sent_bytes = 0;
+    const size_t sample_frame_bytes = APP_MIC_CHANNELS * 2;
     const uint32_t max_bytes =
-        (uint32_t)APP_MIC_SAMPLE_RATE * APP_MIC_CHANNELS * 2 *
+        (uint32_t)APP_STREAM_SAMPLE_RATE * APP_MIC_CHANNELS * 2 *
         APP_MAX_TURN_AUDIO_SEC;
 
     while (app_audio_recording() && app_ws_connected() &&
            app_state_get() == APP_STATE_RECORDING) {
+        const size_t want = chunk_bytes - filled;
         size_t got = 0;
-        esp_err_t err = app_audio_record_read(pcm, chunk_bytes, &got, 200);
+        esp_err_t err = app_audio_record_read(pcm + filled, want, &got, 200);
         if (err != ESP_OK || got == 0) {
             continue;
         }
+        filled += got;
 
-        /* 只上传整帧数据：I2S 可能返回非整帧长度，
+        if (filled < chunk_bytes) {
+            continue;   /* 还没攒满一个 100ms 块 */
+        }
+
+        /* 只发整帧数据：I2S 可能返回非整帧长度，
          * 若直接上传会让服务端按 4ch 解交错时错位。 */
-        const size_t frame_bytes = APP_MIC_CHANNELS * 2;
-        const size_t usable = got - (got % frame_bytes);
-        if (usable == 0) {
-            continue;
+        const size_t usable = filled - (filled % sample_frame_bytes);
+        if (usable > 0) {
+            if (stream_upload(pcm, usable, false, s_rt.device_turn,
+                              &s_rt.stream_seq) != ESP_OK) {
+                send_ok = false;
+                break;
+            }
+            s_rt.stream_bytes += (uint32_t)usable;
         }
-
-        size_t total = 0;
-        err = app_proto_encode_audio(s_rt.send_seq, s_rt.turn_short,
-                                     pcm, usable, frame,
-                                     APP_BINARY_HEADER_SIZE + chunk_bytes,
-                                     &total);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "编码失败: %s", esp_err_to_name(err));
-            continue;
+        /* 非整帧余数搬到缓冲开头，下一块补齐 */
+        const size_t rem = filled - usable;
+        if (rem > 0) {
+            memmove(pcm, pcm + usable, rem);
         }
+        filled = rem;
 
-        if (app_ws_send_bin(frame, total) != ESP_OK) {
-            ESP_LOGW(TAG, "上传失败，停止录音");
-            break;
-        }
-
-        s_rt.send_seq++;
-        sent_bytes += usable;
-
-        if (sent_bytes >= max_bytes) {
+        if (s_rt.stream_bytes >= max_bytes) {
             ESP_LOGW(TAG, "达单轮上限 %d 秒，自动停止",
                      APP_MAX_TURN_AUDIO_SEC);
             break;
@@ -200,19 +258,39 @@ cleanup:
         app_audio_record_stop();
     }
 
-    {
-        char buf[128];
-        if (app_proto_build_recording_stop(buf, sizeof(buf)) >= 0) {
+    /* 3) 尾包冲刷：把不足 100ms 的残留打上 FINAL 立刻发出，
+     *    确保最后半个字不丢（PDF 第二节「尾包收口」）。
+     *    一块都没采到（filled==0 且没发过整块）才跳过，
+     *    否则极短的一次触碰也该把音频送到服务端。 */
+    if (app_ws_connected() && send_ok && (s_rt.stream_seq > 0 || filled > 0)) {
+        const size_t tail = filled - (filled % sample_frame_bytes);
+        if (tail > 0) {
+            if (stream_upload(pcm, tail, true, s_rt.device_turn,
+                              &s_rt.stream_seq) == ESP_OK) {
+                s_rt.stream_bytes += (uint32_t)tail;
+            }
+        } else {
+            /* 没有残余：单独发一个空 FINAL 帧，让服务端立刻收尾 */
+            stream_upload(pcm, 0, true, s_rt.device_turn, &s_rt.stream_seq);
+        }
+    }
+
+    /* 4) audio_end 是「双重结束确认」的第二道（第一道是 FINAL 帧） */
+    if (app_ws_connected() && s_rt.device_turn != 0) {
+        char buf[160];
+        if (app_proto_build_audio_end(buf, sizeof(buf), s_rt.device_turn) >= 0) {
             app_ws_send_text(buf, strlen(buf));
         }
     }
 
-    ESP_LOGI(TAG, "录音结束，共上传 %u 块", (unsigned)s_rt.send_seq);
+    ESP_LOGI(TAG, "录音结束 turn=%u，共上传 %u 块 / %u 字节",
+             (unsigned)s_rt.device_turn, (unsigned)s_rt.stream_seq,
+             (unsigned)s_rt.stream_bytes);
 
     /* 只有**真的传过音频**才推进状态（2026-11-25 修复）。
      *
      * 原实现无条件 `app_state_try_enter(ASR_PROCESSING)`。而上面的
-     * `session_start` 5 秒超时、`recording_start` 发送失败等路径都会
+     * `audio_start` 发送失败、采集启动失败等路径都会
      * 直接跳到 cleanup —— 此时一块音频都没传，服务端也没有本轮上下文，
      * 状态却被推进到 ASR_PROCESSING，随后 LLM/TTS/PLAYING 全落空，
      * `app_state_busy()` 恒真 → `start_recording` 永久返回「正忙，稍等」，
@@ -220,7 +298,7 @@ cleanup:
      *
      * 改为：传过音频才推进；否则直接复位回 IDLE，让用户可以立刻重试。
      */
-    if (s_rt.send_seq > 0) {
+    if (s_rt.stream_bytes > 0) {
         if (app_state_get() == APP_STATE_RECORDING) {
             app_state_try_enter(APP_STATE_ASR_PROCESSING);
         }
@@ -318,14 +396,35 @@ static void handle_session_start(const char *json)
     } else {
         ESP_LOGW(TAG, "session_start 缺少 turn_id");
     }
+    /* 流式上行（v2）：服务端会回显它给我们这一轮分配的 device_turn，
+     * 便于两端日志对账。设备此时**早已在推流**（audio_start 不等应答）。 */
+    int32_t dev_turn = 0;
+    if (app_json_get_int(json, "device_turn", &dev_turn) && dev_turn > 0) {
+        if ((uint16_t)dev_turn != s_rt.device_turn) {
+            ESP_LOGW(TAG, "device_turn 不一致：本地 %u / 服务端 %d",
+                     (unsigned)s_rt.device_turn, (int)dev_turn);
+        }
+    }
     s_rt.recv_bytes = 0;
     s_rt.recv_frames = 0;
     s_rt.expect_bytes = 0;
     s_rt.expect_frames = 0;
 
-    /* 唤醒正在等 turn_id 的录音任务 */
+    /* 兼容路径：仍有极少数流程会等这个信号（v2 主流程不会等） */
     if (s_turn_events) {
         xEventGroupSetBits(s_turn_events, TURN_SESSION_BIT);
+    }
+}
+
+static void handle_asr_partial(const char *json)
+{
+    /* 流式识别的中间结果：用户还在说话时就能看到逐字上屏。
+     * 只更新显示，**不推进状态机** —— 本轮还没结束。 */
+    char text[256];
+    if (app_json_get_string(json, "text", text, sizeof(text))) {
+        ESP_LOGD(TAG, "实时识别: %s", text);
+        app_ui_set_asr(text);
+        app_ui_set_hint("正在听...");
     }
 }
 
@@ -447,6 +546,15 @@ static void handle_error(const char *json)
 
     ESP_LOGE(TAG, "服务端错误 %s: %s%s", code, msg, fatal ? "（不可恢复）" : "");
 
+    /* 流式上行的"软错误"：只说明某个包/某个过期轮次被丢弃，
+     * 绝不能因此把**正在进行**的这一轮打断（PDF 第八章细节 1）。 */
+    if (strcmp(code, APP_ERR_STREAM_STALE_TURN) == 0 ||
+        strcmp(code, APP_ERR_STREAM_NO_TURN) == 0 ||
+        strcmp(code, APP_ERR_STREAM_PAYLOAD_TOO_LARGE) == 0) {
+        ESP_LOGW(TAG, "流式软错误，忽略并继续本轮");
+        return;
+    }
+
     finish_playback();
     app_state_try_enter(APP_STATE_ERROR);
     app_ui_show_error(code, msg);
@@ -494,6 +602,8 @@ static void handle_text_message(const char *text, size_t len)
         handle_server_hello(s_json);
     } else if (strcmp(type, APP_MSG_SESSION_START) == 0) {
         handle_session_start(s_json);
+    } else if (strcmp(type, APP_MSG_ASR_PARTIAL) == 0) {
+        handle_asr_partial(s_json);
     } else if (strcmp(type, APP_MSG_ASR_FINAL) == 0) {
         handle_asr_final(s_json);
     } else if (strcmp(type, APP_MSG_LLM_START) == 0) {
@@ -714,14 +824,18 @@ void app_main(void)
 
     /* 2) 预分配录音缓冲。
      * 原来在 record_task 里 malloc/free，任务异常退出会泄漏；
-     * 改为启动时分配一次，全程复用。 */
+     * 改为启动时分配一次，全程复用。
+     *
+     * 流式上行后单块从 40ms 变成 100ms（4ch 时 12800 字节），
+     * 但**发送缓冲固定 8+3200 字节**：100ms 的块会被切成 4 个 ≤3200 的帧，
+     * 复用同一块静态缓冲，避免录音循环里反复申请堆内存（PDF 第二节）。 */
     {
-        const size_t chunk_bytes =
-            (size_t)(APP_MIC_SAMPLE_RATE * APP_MIC_CHANNELS * 2) *
-            APP_AUDIO_CHUNK_MS / 1000;
-        s_rec_bufs.pcm = heap_caps_malloc(chunk_bytes, MALLOC_CAP_SPIRAM);
+        const size_t block_bytes =
+            (size_t)(APP_STREAM_SAMPLE_RATE * APP_MIC_CHANNELS * 2) *
+            APP_STREAM_CHUNK_MS / 1000;
+        s_rec_bufs.pcm = heap_caps_malloc(block_bytes, MALLOC_CAP_SPIRAM);
         s_rec_bufs.frame = heap_caps_malloc(
-            APP_BINARY_HEADER_SIZE + chunk_bytes, MALLOC_CAP_SPIRAM);
+            APP_STREAM_HEADER_SIZE + APP_STREAM_MAX_PAYLOAD, MALLOC_CAP_SPIRAM);
         if (s_rec_bufs.pcm == NULL || s_rec_bufs.frame == NULL) {
             ESP_LOGE(TAG, "录音缓冲分配失败（PSRAM 不足？）");
             app_ui_show_error("no_mem", "录音缓冲分配失败");

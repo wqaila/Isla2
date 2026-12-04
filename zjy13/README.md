@@ -18,6 +18,7 @@
 | 四.五 | **角色音色克隆（爱莉希雅）** | ✅ 完成，多音色注册 + 全链路生效 |
 | 五 | ESP32 固件 | ✅ **已烧录并验证**（见下方说明） |
 | 六 | 整机联调 | ✅ **已跑通**：板子长按说话 → 语音回复（2026-11-04） |
+| 七 | **流式音频上传 + 实时识别（v2）** | ✅ 服务端 + 两块固件均完成并烧录，见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)（真机端到端待实测） |
 
 > ⚠️ **关于板子上实际运行的固件**
 >
@@ -52,6 +53,38 @@
                                 │  TTS  CosyVoice3（WSL2 / GPU）   │
                                 └─────────────────────────────────┘
 ```
+
+### 2.1 流式上行（v2，2026-12-04）
+
+链路从「录完再传」改成「边录边传 + 边收边认」：
+
+```
+按下按键 ──audio_start──▶ 建轮（端侧 turn_id，不等应答）
+        ──8 字节帧 ×N──▶ 服务端边收边送流式 ASR（100ms 小包，≤3200B/帧）
+松手   ──FINAL + audio_end──▶ 收尾出全句 → LLM → TTS
+```
+
+| 项 | 旧（整段上传） | 新（流式上行） |
+| --- | --- | --- |
+| 包头 | 12 字节（magic + CRC32 turn_id） | **8 字节**（turn_id/seq/flags/payload_len） |
+| 分包 | 40ms，最大 48KB | **100ms / 单帧 ≤3200 字节**（2 通道 100ms 切成 2 帧） |
+| 开传时机 | 等 `session_start` 回来 | **发出 `audio_start` 立即开传**（省一次 RTT） |
+| 服务端 | 收完整段后离线识别 | 有界队列 + 乱序重排 + 流式解码 |
+| 结束 | 只有 `recording_stop` | FINAL 尾包 + `audio_end` + **静音 900ms 兜底** |
+| 打断 | 处理中直接拒绝 | 新轮首包**立即切断**旧轮 TTS 并清播放缓冲（设备侧先静音再采集） |
+| 发送超时 | 2000ms | **200ms**（宁丢一包也不阻塞麦克风采集） |
+
+细节、协议表、抢话时序与验证方法见
+[`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)。
+无板子也能验：`.venv\Scripts\python.exe -m tools.stream_sim --wav tests/audio/asr_example.wav`。
+
+> **两块固件都已改完并烧录**：`zjy13/firmware/`（精简协议验证固件）与
+> `yuanma/AI-Pet-Badge-main`（板上实际运行的那套，改动仅在 `voice_client.c`）。
+> 服务端仍**同时认**旧 12 字节帧与 `recording_start/stop`，所以刷回旧固件也不会失联。
+>
+> ⚠️ 两套固件**分区表不同**：zjy13 精简固件是 `factory @ 0x10000`（4MB），
+> yuanma 是 `factory @ 0x20000`（9MB）。**不要混用 flash_args**，
+> 各用各工程的 `idf.py flash` 即可。
 
 | 模块 | 环境 | 依赖 |
 | --- | --- | --- |
@@ -322,7 +355,7 @@ zjy14 界面侧栏「语音引擎」（`/engines`）：两个 TTS 引擎（本�
 .\.venv-asr\Scripts\python.exe -m pytest tests -q
 ```
 
-实测：**`.venv` 682 passed**，**`.venv-asr` 692 passed**（ASR 用例在 asr 环境不会跳过）。
+实测：**`.venv` 766 passed**，**`.venv-asr` 776 passed**（ASR 用例在 asr 环境不会跳过）。
 
 > `conftest.py` 会在缺少 torch 时自动跳过 ASR 引擎测试，
 > 因此两个环境都能用一条命令跑完，不会在收集阶段中断。
@@ -549,11 +582,12 @@ zjy13/
 ├─ tools/
 │  ├─ prepare_voice_ref.py      # 音色参考音频挑选/导出
 │  ├─ dialogue_loop.py          # 完整语音闭环
-│  ├─ ws_client_sim.py          # WebSocket 协议模拟器
+│  ├─ ws_client_sim.py          # WebSocket 协议模拟器（旧 12 字节帧）
+│  ├─ stream_sim.py             # 流式上行（v2）协议模拟器，不带板子验端到端
 │  ├─ fw_protocol_equiv.py      # 固件字节级协议等价验证
 │  └─ ...
-├─ tests/                       # 475 + 485 个测试
-├─ docs/                        # 37 篇技术文档
+├─ tests/                       # 766 + 776 个测试
+├─ docs/                        # 39 篇技术文档
 └─ backup/esp32/                # 原厂固件备份（16MB，3 份副本）
 ```
 
@@ -572,6 +606,9 @@ zjy13/
   - 注：扬声器口径小，约 300Hz 以下低频基本缺失，属**硬件天花板**，软件已做到无损直通
 - [x] ~~真实 Wi-Fi 下的丢包/乱序/重连~~ → **已实测**：WiFi Direct 热点下曾出现上行卡死与断连，
   已通过关闭 WiFi 省电 + 服务端音频节流修复，5 轮 0 失败
+- [x] ~~固件分区布局~~ → **已核实**：`yuanma` 是 `factory @ 0x20000`（9MB），
+  `zjy13/firmware` 是 `factory @ 0x10000`（4MB），**两者不可混用 flash_args**
+  （详见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md) 7.4 节）
 
 ### 软件
 
@@ -582,7 +619,13 @@ zjy13/
 - [x] ~~播放卡死需人工复位~~ → **已修复**：PLAYING 看门狗超时自动回 IDLE
 - [ ] 长音频（> 1 分钟）连续识别
 - [ ] 噪声环境
-- [ ] 打断/取消机制的端到端验证（服务端已支持 `cancel`，固件尚不主动发）
+- [ ] **流式上行（v2）真机端到端**：服务端 + 两块固件均已改完、已编译、已烧录，
+  板子启动正常；但「说一句话 → 看到逐字上屏 → 收到回复」这条链路
+  **还没在真机上跑通一次**（需要主机热点与服务端同时在线）。
+- [ ] 打断/取消机制的**真机**端到端验证：服务端已支持 `cancel` 与流式抢话
+  （新轮首包即切断旧轮，见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)），
+  单测已覆盖；`yuanma` 固件也已改完并烧录（`barge_in_flush()`），
+  但**还没在真机上按一次**验证时序。
 
 ### 音质
 
@@ -610,9 +653,29 @@ zjy13/
 
 3. **交互增强**
    - 唤醒词（当前需要长按屏幕触发）
-   - 打断/取消机制的端到端验证
+   - 打断/取消机制的**真机**端到端验证（代码已就绪，见第十一节）
 
-4. **备用固件路径**（如需回到自研精简固件）
+4. **流式上行（v2）真机验证**（本次改造的收尾动作）
+
+   1. 以管理员身份开主机热点（固件写死 `SSID=zjy14-test`，需 2.4GHz）：
+      ```powershell
+      .\scripts\enable_hotspot.ps1
+      ```
+   2. 起服务端：
+      ```powershell
+      .venv\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
+      ```
+   3. 板子长按说话，串口应依次出现：
+      ```
+      开始录音 device_turn=N（不等 session_start，立即采集）
+      尾包已发出：共 N 帧 / N 字节
+      识别: ...
+      回复: ...
+      ```
+   4. 可选：把 `paraformer-zh-streaming` 放进 `_models/`，
+      就能在说话过程中看到 `BADGE_VOICE {"partial":...}` 逐字上屏。
+
+5. **备用固件路径**（如需回到自研精简固件）
 
    ```powershell
    cd firmware
@@ -622,3 +685,8 @@ zjy13/
 
 > `zjy13/firmware`（`zjy13_voice`）已通过协议一致性验证（54 个静态测试 + 字节级等价测试），
 > 但它只是精简的协议固件；日常演示请使用 `yuanma` 的 `ai_pet_badge` 固件。
+>
+> ⚠️ **两套固件分区表不同，不要混用 flash 命令**：
+> `zjy13_voice` 在 `0x10000`（4MB 分区），`ai_pet_badge` 在 `0x20000`（9MB 分区）。
+> 各用各工程的 `idf.py flash` 即可；把 zjy13 的 `flash_args` 用到 `ai_pet_badge` 上
+> 会连带改写分区表，导致原固件无法启动。

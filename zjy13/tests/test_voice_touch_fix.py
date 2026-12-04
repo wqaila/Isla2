@@ -143,35 +143,35 @@ def test_min_talk_ms_above_server_threshold() -> None:
 
 
 def test_short_recording_sends_cancel_not_stop() -> None:
-    """过短录音必须发 cancel，不能发 recording_stop。
+    """过短录音必须发 cancel，不能走正常收尾。
 
-    发 stop 会让服务端去识别一段垃圾音频并报 asr_failed；
+    发正常收尾会让服务端去识别一段垃圾音频并报 asr_failed；
     发 cancel 则明确告知「本轮作废」，服务端不会白等。
 
-    注意两点：
-    1. C 源码里是转义形式 ``\\"cancel\\"``，不能按 ``"cancel"`` 找
-    2. 不用大括号配对切函数体——注释里的 ``{`` ``}`` 会算错
+    2026-12-04 流式改造后的分工：
+      - ``voice_talk_stop`` 只负责「过短 → cancel」，然后立刻 return；
+      - 正常收尾（FINAL 尾包 + ``audio_end``）由 ``record_loop`` 发，
+        这样能保证尾包一定排在最后一个音频帧之后。
     """
     src = _read(VOICE_C)
     fn_pos = src.index("esp_err_t voice_talk_stop")
+    fn = src[fn_pos:fn_pos + 5000]
 
     # C 字符串字面量里是 \"cancel\"，两种写法都接受
-    cancel_pos = src.find('\\"cancel\\"', fn_pos)
+    cancel_pos = fn.find('\\"cancel\\"')
     if cancel_pos < 0:
-        cancel_pos = src.find('"cancel"', fn_pos)
+        cancel_pos = fn.find('"cancel"')
     assert cancel_pos > 0, "voice_talk_stop 里没有发送 cancel 的代码"
 
-    stop_pos = src.find('\\"recording_stop\\"', fn_pos)
-    if stop_pos < 0:
-        stop_pos = src.find('"recording_stop"', fn_pos)
-    assert stop_pos > cancel_pos, (
-        "cancel 分支位置不对：应在 recording_stop 之前"
+    # cancel 之后必须立刻 return，证明过短录音不会走到正常收尾路径
+    after = fn[cancel_pos:cancel_pos + 900]
+    assert "return ESP_ERR_INVALID_SIZE" in after, (
+        "cancel 分支没有提前 return，过短录音仍会走正常收尾"
     )
 
-    # cancel 与 stop 之间必须有 return，证明会提前结束函数
-    between = src[cancel_pos:stop_pos]
-    assert "return" in between, (
-        "cancel 分支没有提前 return，过短录音仍会走到 recording_stop"
+    # 正常收尾只能由 record_loop 发：talk_stop 里不得调用发送辅助函数
+    assert "send_audio_end(" not in fn, (
+        "voice_talk_stop 不应发送 audio_end：尾包顺序要由 record_loop 保证"
     )
 
 

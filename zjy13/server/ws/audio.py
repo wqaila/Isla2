@@ -208,6 +208,12 @@ def _resample_linear(data: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
     return np.interp(x_new, x_old, data).astype(np.float32)
 
 
+#: 公开别名：``server/ws/stream.py`` 的流式归一化器要用同一个重采样实现，
+#: 保证「流式」与「离线」两条路的音频处理完全一致（否则同一段音频两条路
+#: 识别结果会不同，排查时极难对齐）。
+resample_linear = _resample_linear
+
+
 def encode_pcm16_wav(mono: np.ndarray, sample_rate: int) -> bytes:
     """把 float32 单声道写成 16-bit PCM WAV 字节（供 ASR 引擎使用）。"""
     import io
@@ -234,4 +240,5 @@ __all__ = [
     "VOICE_CHANNELS",
     "voice_channel_indices",
     "encode_pcm16_wav",
+    "resample_linear",
 ]

@@ -79,6 +79,46 @@ typedef struct __attribute__((packed)) {
 } ws_audio_header_t;      // 12 字节
 ```
 
+#### 2.2.1 流式上行帧（v2，2026-12-04 新增）
+
+> 完整设计与验证见 [`STREAMING-UPGRADE.md`](STREAMING-UPGRADE.md)。
+
+流式上行把包头压到 **8 字节**，并且 `turn_id` 由**端侧**生成
+（按下按键即可开传，省掉等 `session_start` 的一次往返）：
+
+```
+偏移  长度  字段            说明
+0     2     turn_id         uint16，端侧生成，1~65535（0 保留无效）
+2     2     seq             uint16，轮内包序号，从 0 起
+4     2     flags           uint16，0x0000 普通块 / 0x0001 尾包 FINAL
+6     2     payload_len     uint16，≤ 3200 字节
+8     N     payload         PCM s16le
+```
+
+配套 JSON 信令（替代 `recording_start/stop` 的流式版本）：
+
+```jsonc
+{"type":"audio_start","protocol_version":1,"turn_id":7,"sample_rate":16000,
+ "channels":4,"bits":16,"chunk_ms":100,"streaming":true,"audio_frame":"stream8"}
+{"type":"audio_end","protocol_version":1,"turn_id":7}
+```
+
+**两种帧并存**：服务端按「magic + 精确长度」识别旧 12 字节帧，
+其余按 8 字节帧解析；设备也可在 `device_hello` 里显式声明
+`audio_frame="stream8"` 来跳过嗅探。
+
+两套固件（`zjy13/firmware` 精简固件、`yuanma` 的 `ai_pet_badge`）
+自 2026-12-04 起**都已改用 v2 上行**并声明 `stream8`。
+服务端仍保留旧帧解析路径，刷回旧固件也不会失联。
+
+| 差异点 | 旧（整段上传） | 新（流式上行） |
+| --- | --- | --- |
+| 包头 | 12 字节，带 magic | 8 字节，无 magic |
+| 轮次标识 | `uint32 CRC32(turn_id)`（需先收 `session_start`） | `uint16` 端侧自增 |
+| 单包上限 | 48 KB | **3200 字节** |
+| 结束信号 | `recording_stop` | FINAL 尾包 + `audio_end` + 静音兜底 |
+| 中间结果 | 无 | `asr_partial`（仅流式客户端） |
+
 ---
 
 ## 三、消息类型

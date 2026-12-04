@@ -430,6 +430,13 @@ esp_err_t app_ws_send_text(const char *text, size_t len)
 
 esp_err_t app_ws_send_bin(const uint8_t *data, size_t len)
 {
+    /* 默认 1 秒：控制类/兼容路径沿用原行为 */
+    return app_ws_send_bin_timeout(data, len, 1000);
+}
+
+esp_err_t app_ws_send_bin_timeout(const uint8_t *data, size_t len,
+                                  uint32_t timeout_ms)
+{
     if (data == NULL || len == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -442,7 +449,7 @@ esp_err_t app_ws_send_bin(const uint8_t *data, size_t len)
     }
     const int ret = esp_websocket_client_send_bin(s_ws, (const char *)data,
                                                   (int)len,
-                                                  pdMS_TO_TICKS(1000));
+                                                  pdMS_TO_TICKS(timeout_ms));
     if (s_ws_lock) {
         xSemaphoreGive(s_ws_lock);
     }

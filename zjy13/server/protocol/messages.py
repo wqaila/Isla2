@@ -87,6 +87,15 @@ SERVER_HELLO = "server_hello"
 SESSION_START = "session_start"
 RECORDING_START = "recording_start"
 RECORDING_STOP = "recording_stop"
+#: 流式上行（v2）的开始/结束信令。
+#:
+#: 与 ``recording_start``/``recording_stop`` 的区别：这两个是**端侧驱动**的，
+#: 设备按下按键就先发 ``audio_start`` 并立刻开传音频，不等 ``session_start``
+#: 往返（省掉一次 RTT）；松开时发 ``audio_end``。旧固件继续用
+#: ``recording_start``/``recording_stop``，服务端两条路都认。
+#: 详见 ``server/protocol/stream.py`` 与 docs/STREAMING-UPGRADE.md。
+AUDIO_START = "audio_start"
+AUDIO_END = "audio_end"
 ASR_PARTIAL = "asr_partial"
 ASR_FINAL = "asr_final"
 LLM_START = "llm_start"
@@ -103,8 +112,10 @@ HEARTBEAT = "heartbeat"
 HEARTBEAT_ACK = "heartbeat_ack"
 
 #: V2 第十一节列出的全部类型（tts_audio 走二进制帧，此处只留占位说明）
+#: 加上流式上行（v2）的 ``audio_start`` / ``audio_end``。
 CONTROL_TYPES: frozenset[str] = frozenset({
     DEVICE_HELLO, SERVER_HELLO, SESSION_START, RECORDING_START, RECORDING_STOP,
+    AUDIO_START, AUDIO_END,
     ASR_PARTIAL, ASR_FINAL, LLM_START, LLM_DELTA, LLM_FINAL, TTS_START,
     PLAYBACK_START, PLAYBACK_DONE, TURN_DONE, CANCEL, TURN_CANCELLED,
     ERROR, HEARTBEAT, HEARTBEAT_ACK,
@@ -142,6 +153,13 @@ class ErrorCode:
     TTS_UNAVAILABLE = "tts_unavailable"
     CANCELLED = "cancelled"
     INTERNAL = "internal"
+    # ---- 流式上行（v2）----
+    #: 收到的音频帧属于已被取代的轮次（乱序/迟到包），直接丢弃
+    STREAM_STALE_TURN = "stream_stale_turn"
+    #: 未发 audio_start 就直接发流式音频帧（服务端已按防御性建轮兜底）
+    STREAM_NO_TURN = "stream_no_turn"
+    #: 帧头声明长度超过 STREAM_MAX_PAYLOAD
+    STREAM_PAYLOAD_TOO_LARGE = "stream_payload_too_large"
 
 
 #: 可重试的错误码（客户端可稍后重试）
@@ -392,7 +410,8 @@ __all__ = [
     "validate_text",
     # 消息类型常量
     "DEVICE_HELLO", "SERVER_HELLO", "SESSION_START", "RECORDING_START",
-    "RECORDING_STOP", "ASR_PARTIAL", "ASR_FINAL", "LLM_START", "LLM_DELTA",
+    "RECORDING_STOP", "AUDIO_START", "AUDIO_END",
+    "ASR_PARTIAL", "ASR_FINAL", "LLM_START", "LLM_DELTA",
     "LLM_FINAL", "TTS_START", "PLAYBACK_START", "PLAYBACK_DONE", "TURN_DONE",
     "CANCEL", "TURN_CANCELLED", "ERROR", "HEARTBEAT", "HEARTBEAT_ACK",
 ]

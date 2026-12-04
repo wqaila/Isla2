@@ -428,11 +428,16 @@ def test_slim_firmware_handles_end_marker() -> None:
 
 
 def test_slim_firmware_does_not_advance_state_without_audio() -> None:
-    """没上传任何音频时不能推进到 ASR_PROCESSING（会永久 busy）。"""
+    """没上传任何音频时不能推进到 ASR_PROCESSING（会永久 busy）。
+
+    2026-12-04 流式改造后判断依据从「已发块数 ``send_seq``」改为
+    「已发字节数 ``stream_bytes``」：尾包冲刷会发一个 0 字节的纯 FINAL 帧，
+    它会让 ``stream_seq`` 自增却没有任何音频，单看块数会误判"传过音频"。
+    """
     src = _read(SLIM_MAIN_C)
-    body = _body(src, "ESP_LOGI(TAG, \"录音结束，共上传", 1200)
-    assert "s_rt.send_seq > 0" in body, (
-        "录音结束无条件推进状态：session_start 超时等路径会让状态永久 busy"
+    body = _body(src, "ESP_LOGI(TAG, \"录音结束 turn=", 1500)
+    assert "s_rt.stream_bytes > 0" in body, (
+        "录音结束无条件推进状态：audio_start 发送失败等路径会让状态永久 busy"
     )
     assert "app_state_reset()" in body, "无音频路径没有复位状态"
 
