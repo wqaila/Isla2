@@ -36,6 +36,14 @@
 
 ``llm_usage`` 每轮一条（prompt/completion/total tokens），支持按设备/天数聚合，
 可选按单价折算金额（单价缺省为 0，只统计 token）。
+
+## 审计与彻底删除（P1-6）
+
+- ``memory_audit`` 是**追加式**台账：软删除、彻底删除、导出都写一行
+  （谁、何时、哪条、什么动作）。触发器禁止 UPDATE/DELETE，账本不可改写。
+- ``purge`` 才是真正的 ``DELETE``：连软删记录与 ``memory_versions`` 一起删，
+  用于「用户要求被遗忘」。它**不动 ``llm_usage``**（成本账要留痕），
+  也**不动 ``memory_audit``**（删了什么必须留证据）。
 """
 
 from __future__ import annotations
@@ -56,7 +64,7 @@ from .retrieval import rank
 
 logger = logging.getLogger("dialogue.memory")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 LAYERS = ("relationship", "experience", "preference", "fact")
 
 #: 检索时各层的权重：关系与偏好比泛泛的"事实"更值得注入。
@@ -249,6 +257,28 @@ class MemoryStore:
                     );
                     CREATE INDEX IF NOT EXISTS idx_usage_created
                         ON llm_usage(created_at);
+                    -- 追加式审计账：谁、何时、对哪条记忆做了什么。
+                    -- 与记忆同库，保证「删记忆 + 写审计」在同一个事务里，
+                    -- 不会出现「删了但没记」或「记了但没删」的半截状态。
+                    CREATE TABLE IF NOT EXISTS memory_audit (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        at REAL NOT NULL,
+                        actor TEXT NOT NULL DEFAULT '',
+                        action TEXT NOT NULL,
+                        device_key TEXT NOT NULL DEFAULT '',
+                        memory_id INTEGER,
+                        detail TEXT NOT NULL DEFAULT ''
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_memory_audit_device
+                        ON memory_audit(device_key, at);
+                    -- 审计只能追加：UPDATE / DELETE 一律 ABORT。
+                    -- 这样「台账被改过」在数据库层面就不成立，而不是靠调用方自觉。
+                    CREATE TRIGGER IF NOT EXISTS trg_memory_audit_no_update
+                        BEFORE UPDATE ON memory_audit
+                        BEGIN SELECT RAISE(ABORT, 'memory_audit 只允许追加'); END;
+                    CREATE TRIGGER IF NOT EXISTS trg_memory_audit_no_delete
+                        BEFORE DELETE ON memory_audit
+                        BEGIN SELECT RAISE(ABORT, 'memory_audit 只允许追加'); END;
                     """
                 )
                 conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -320,8 +350,12 @@ class MemoryStore:
             return None
         return _row_to_record(row) if row else None
 
-    def delete(self, device_key: str, memory_id: int) -> bool:
-        """软删除（保留版本与可恢复性）。"""
+    def delete(self, device_key: str, memory_id: int, *, actor: str = "") -> bool:
+        """软删除（保留版本与可恢复性），并写一行审计。
+
+        ``actor`` 是「谁在删」——由调用方（管理 API 的登录态）传入；
+        留空表示未知（例如内部脚本）。
+        """
         if not self._ready:
             return False
         try:
@@ -331,8 +365,19 @@ class MemoryStore:
                     " WHERE id = ? AND device_key = ? AND status != 'deleted'",
                     (time.time(), memory_id, device_key),
                 )
+                deleted = cur.rowcount > 0
+                if deleted:
+                    # 与 UPDATE 同一事务：审计与删除要么都成，要么都不成。
+                    self._insert_audit(
+                        conn,
+                        actor=actor,
+                        action="delete",
+                        device_key=device_key,
+                        memory_id=memory_id,
+                        detail="soft",
+                    )
                 conn.commit()
-                return cur.rowcount > 0
+                return deleted
         except sqlite3.Error as exc:
             logger.warning("删除记忆失败 id=%s: %s", memory_id, exc)
             return False
@@ -350,6 +395,201 @@ class MemoryStore:
         except sqlite3.Error:
             return []
         return [dict(r) for r in rows]
+
+    # ------------------------------------------------------------------
+    # 导出 / 彻底删除 / 审计（P1-6）
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _insert_audit(
+        conn: sqlite3.Connection,
+        *,
+        actor: str,
+        action: str,
+        device_key: str,
+        memory_id: int | None = None,
+        detail: str = "",
+    ) -> None:
+        """往追加式台账里写一行（调用方负责 commit）。"""
+        conn.execute(
+            "INSERT INTO memory_audit(at, actor, action, device_key, memory_id, detail)"
+            " VALUES(?,?,?,?,?,?)",
+            (time.time(), actor[:100], action, device_key, memory_id, detail[:500]),
+        )
+
+    def append_audit(
+        self,
+        *,
+        actor: str,
+        action: str,
+        device_key: str,
+        memory_id: int | None = None,
+        detail: str = "",
+    ) -> bool:
+        """对外写审计行（导出等不改数据的动作用）。失败只告警，不抛。"""
+        if not self._ready:
+            return False
+        try:
+            with closing(self._connect()) as conn:
+                self._insert_audit(
+                    conn,
+                    actor=actor,
+                    action=action,
+                    device_key=device_key,
+                    memory_id=memory_id,
+                    detail=detail,
+                )
+                conn.commit()
+            return True
+        except sqlite3.Error as exc:
+            logger.warning("写审计失败 action=%s: %s", action, exc)
+            return False
+
+    def audit_entries(
+        self, device_key: str | None = None, *, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        """读审计台账（最新在前）。``device_key`` 为空表示全部设备。"""
+        if not self._ready:
+            return []
+        sql = "SELECT * FROM memory_audit"
+        args: list[Any] = []
+        if device_key:
+            sql += " WHERE device_key = ?"
+            args.append(device_key)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(max(1, int(limit)))
+        try:
+            with closing(self._connect()) as conn:
+                rows = conn.execute(sql, args).fetchall()
+        except sqlite3.Error as exc:
+            logger.warning("读审计失败: %s", exc)
+            return []
+        return [dict(row) for row in rows]
+
+    def export_device(
+        self,
+        device_key: str,
+        *,
+        include_deleted: bool = True,
+        include_versions: bool = True,
+    ) -> dict[str, Any]:
+        """导出某设备的全部记忆（JSON 可序列化）。
+
+        默认含软删记录（``status='deleted'``）与每条记忆的版本历史——
+        「导出」的意义就是让用户看到我们到底存了什么，而不是只给活着的。
+        """
+        if not self._ready:
+            return {"device": device_key, "count": 0, "memories": []}
+        records = self.list(
+            device_key, include_deleted=include_deleted, limit=100000
+        )
+        versions_by_id: dict[int, list[dict[str, Any]]] = {}
+        if include_versions:
+            try:
+                with closing(self._connect()) as conn:
+                    rows = conn.execute(
+                        "SELECT memory_id, old_content, new_content, reason,"
+                        " changed_at FROM memory_versions WHERE device_key = ?"
+                        " ORDER BY id",
+                        (device_key,),
+                    ).fetchall()
+            except sqlite3.Error as exc:
+                logger.warning("导出版本失败 device=%s: %s", device_key, exc)
+                rows = []
+            for row in rows:
+                versions_by_id.setdefault(int(row["memory_id"]), []).append(dict(row))
+
+        memories: list[dict[str, Any]] = []
+        for record in records:
+            item = record.to_dict()
+            if include_versions:
+                item["versions"] = versions_by_id.get(record.id, [])
+            memories.append(item)
+        return {
+            "device": device_key,
+            "exported_at": time.time(),
+            "include_deleted": include_deleted,
+            "include_versions": include_versions,
+            "count": len(memories),
+            "memories": memories,
+        }
+
+    def purge(
+        self,
+        device_key: str,
+        memory_id: int | None = None,
+        *,
+        actor: str = "",
+    ) -> int:
+        """彻底删除：真正 ``DELETE``（含软删记录与 ``memory_versions``）。
+
+        :param memory_id: 只删一条；``None`` 表示清空该设备全部记忆。
+        :returns: 删掉的 ``memories`` 行数。
+        :raises ValueError: ``device_key`` 为空——空设备号意味着
+            「删所有设备」，这种误操作必须在这里就挡住。
+
+        不删 ``llm_usage``（成本账）与 ``memory_audit``（删除证据）。
+        """
+        if not self._ready:
+            return 0
+        device_key = (device_key or "").strip()
+        if not device_key:
+            raise ValueError("device_key 不能为空（防止误删全部设备）")
+        try:
+            with closing(self._connect()) as conn:
+                if memory_id is None:
+                    versions = conn.execute(
+                        "DELETE FROM memory_versions WHERE device_key = ?",
+                        (device_key,),
+                    ).rowcount
+                    removed = conn.execute(
+                        "DELETE FROM memories WHERE device_key = ?", (device_key,)
+                    ).rowcount
+                else:
+                    versions = conn.execute(
+                        "DELETE FROM memory_versions"
+                        " WHERE device_key = ? AND memory_id = ?",
+                        (device_key, memory_id),
+                    ).rowcount
+                    removed = conn.execute(
+                        "DELETE FROM memories WHERE device_key = ? AND id = ?",
+                        (device_key, memory_id),
+                    ).rowcount
+                if removed or versions:
+                    self._insert_audit(
+                        conn,
+                        actor=actor,
+                        action="purge",
+                        device_key=device_key,
+                        memory_id=memory_id,
+                        detail=f"memories={removed} versions={versions}",
+                    )
+                conn.commit()
+        except sqlite3.Error as exc:
+            logger.warning("彻底删除失败 device=%s id=%s: %s", device_key, memory_id, exc)
+            return 0
+        logger.info(
+            "彻底删除记忆 device=%s id=%s 记忆=%d 版本=%d",
+            device_key, memory_id, removed, versions,
+        )
+        return int(removed)
+
+    def usage_total_since(self, since: float, *, device_key: str | None = None) -> int:
+        """某时刻以来的 token 总量（成本熔断用；``device_key`` 为空=全站）。"""
+        if not self._ready:
+            return 0
+        sql = "SELECT SUM(total_tokens) FROM llm_usage WHERE created_at >= ?"
+        args: list[Any] = [float(since)]
+        if device_key:
+            sql += " AND device_key = ?"
+            args.append(device_key)
+        try:
+            with closing(self._connect()) as conn:
+                row = conn.execute(sql, args).fetchone()
+        except sqlite3.Error as exc:
+            logger.warning("查询 token 总量失败 device=%s: %s", device_key, exc)
+            return 0
+        return int(row[0] or 0) if row else 0
 
     # ------------------------------------------------------------------
     # 检索

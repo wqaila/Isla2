@@ -1,0 +1,13 @@
+[Unit]
+Description=zjy13 数据库每日备份（dialogue / memory / custom_voice）
+Documentation=file:///opt/zjy13/deploy/README.md
+
+[Service]
+Type=oneshot
+User=zjy
+WorkingDirectory=/opt/zjy13
+EnvironmentFile=/etc/zjy13/zjy13.env
+# 走 SQLite backup API，只读打开源库，不会干扰正在跑的服务。
+ExecStart=/opt/zjy13/.venv/bin/python /opt/zjy13/deploy/scripts/backup_dbs.py --keep-days 14
+# 备份完立刻演练一次：能恢复才算备份成功。
+ExecStartPost=/opt/zjy13/.venv/bin/python /opt/zjy13/deploy/scripts/restore_drill.py --backup-dir /opt/zjy13/backup/db

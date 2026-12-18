@@ -1,0 +1,12 @@
+[Unit]
+Description=每天凌晨跑一次 zjy13 数据库备份 + 恢复演练
+Documentation=file:///opt/zjy13/deploy/README.md
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# 机器当时关着的话，开机后补跑一次
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

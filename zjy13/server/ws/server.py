@@ -29,10 +29,11 @@ import websockets
 
 from ..config import LLMConfig, load_env_file
 from ..dialogue.character import CharacterCard
+from ..dialogue.cost_guard import CostGuard
 from ..dialogue.history_store import HistoryStore
 from ..dialogue.memory_extract import extract_memories
 from ..dialogue.memory_store import MemoryStore, format_memories
-from ..dialogue.session import ConversationSession
+from ..dialogue.session import ConversationSession, TurnRecord
 from ..llm import LLMClient, LLMError
 from ..protocol import (
     ASR_FINAL,
@@ -73,6 +74,7 @@ from ..protocol.stream import (
     UpstreamFrame,
     decode_upstream_frame,
 )
+from ..security.device_tokens import DeviceTokenStore
 from ..tts import TTSClient, TTSConfig, TTSError, TTSUnavailableError
 from .audio import AudioFormat, TurnAudio, encode_pcm16_wav
 from .states import DialogueStateMachine, IllegalTransitionError, State
@@ -405,6 +407,8 @@ class DialogueServer:
         history_store: HistoryStore | None = None,
         memory_store: MemoryStore | None = None,
         stream_config: StreamingASRConfig | None = None,
+        device_tokens: DeviceTokenStore | None = None,
+        cost_guard: CostGuard | None = None,
     ) -> None:
         self.config = config
         self.llm = llm_client
@@ -430,6 +434,24 @@ class DialogueServer:
         #: 流式 ASR 配置（2026-12-04）。默认从环境变量读，
         #: 单测可显式传入 ``StreamingASRConfig(enabled=False)`` 走老链路。
         self.stream_config = stream_config or StreamingASRConfig.from_env()
+        #: 设备令牌库（2.4 一机一令牌）。``None`` = 未启用（默认），
+        #: 握手仍按 ``config.access_token`` 这个共用静态串校验，行为不变。
+        self.device_tokens = (
+            device_tokens if device_tokens is not None else DeviceTokenStore.from_env()
+        )
+        #: 成本熔断（P1-2）。``None`` = 未设任何上限（默认），不做任何检查。
+        self.cost_guard = (
+            cost_guard
+            if cost_guard is not None
+            else CostGuard.from_env(usage_fn=self._usage_since)
+        )
+        if self.cost_guard is not None and self.memory is None:
+            # 用量从 llm_usage 查；记忆库关掉就查不到，等于限额形同虚设。
+            # 宁可大声告警，也不要让人以为"限了"其实没限。
+            logger.warning(
+                "成本熔断已启用但记忆库关闭（MEMORY=0）：查不到 token 用量，"
+                "本进程内不会触发熔断"
+            )
         # 音色必须跟着角色卡走，否则开发板听到的声音和终端演示不一致。
         # 优先取角色卡绑定的 tts_voice_id，其次回退到 TTSConfig 的默认音色。
         tts_settings = card.tts_settings() or {}
@@ -710,6 +732,45 @@ class DialogueServer:
             )
         except Exception:  # noqa: BLE001
             logger.warning("token 用量落库失败 device=%s", key, exc_info=True)
+
+    def _usage_since(self, since: float, device_key: str | None) -> int:
+        """给成本熔断查用量（``device_key`` 为 None 表示全站）。
+
+        直接查记忆库的 ``llm_usage``，与页面「记忆与成本」是同一份账。
+        """
+        if self.memory is None:
+            return 0
+        return self.memory.usage_total_since(since, device_key=device_key)
+
+    def _cost_guard_reply(self, client: ClientSession) -> TurnRecord | None:
+        """成本熔断（P1-2）：放行返回 ``None``，超限返回一条固定回复。
+
+        返回的记录故意把 ``error`` 置为 ``cost_guard``：``TurnRecord.ok``
+        因此为假，记忆提取与历史落库都不会把这句系统话当成模型回复。
+        """
+        if self.cost_guard is None:
+            return None
+        key = (client.device_id or "").strip()
+        decision = self.cost_guard.check(key)
+        for warning in decision.warnings:
+            logger.warning("成本预警 device=%s: %s", key, warning)
+        if not decision.blocked:
+            return None
+        logger.warning(
+            "成本熔断 turn=%s device=%s 原因=%s 设备今日=%d 全站今日=%d",
+            client.turn_id, key, decision.reason,
+            decision.device_tokens, decision.total_tokens,
+        )
+        return TurnRecord(
+            turn_id=client.turn_id,
+            index=0,
+            user_text="",
+            assistant_text=decision.message,
+            first_token_ms=0.0,
+            total_ms=0.0,
+            error="cost_guard",
+            guarded=True,
+        )
 
     def _restore_history(self, client: ClientSession) -> None:
         """按 ``device_id`` 恢复该设备最近的对话（重连不失忆）。
@@ -1756,14 +1817,37 @@ class DialogueServer:
 
     async def _on_hello(self, client: ClientSession, msg: dict[str, Any]) -> None:
         token = str(msg.get("token", ""))
-        if self.config.access_token and token != self.config.access_token:
-            await self.send_error(
-                client, "unauthorized", "设备令牌无效", fatal=True
-            )
-            await client.ws.close()
-            return
-
-        client.device_id = str(msg.get("device_id", ""))[:64]
+        claimed_device = str(msg.get("device_id", ""))[:64]
+        if self.device_tokens is not None:
+            # 2.4 一机一令牌：device_id 由令牌决定，客户端自称的一律不采信，
+            # 否则一台拿到令牌的设备就能冒充别人、读到别人的记忆与历史。
+            result = self.device_tokens.verify(token)
+            if not result.ok:
+                logger.warning(
+                    "设备握手被拒 session=%s 原因=%s 自称 device=%s",
+                    client.session_id, result.reason, claimed_device,
+                )
+                await self.send_error(
+                    client, "unauthorized", f"设备令牌无效（{result.reason}）",
+                    fatal=True,
+                )
+                await client.ws.close()
+                return
+            if claimed_device and claimed_device != result.device_id:
+                logger.warning(
+                    "device_id 与令牌不符：自称 %s，按令牌绑定为 %s",
+                    claimed_device, result.device_id,
+                )
+            client.device_id = result.device_id
+        else:
+            # 未启用令牌库：保持原逻辑（共用静态串 + 客户端自报 device_id）。
+            if self.config.access_token and token != self.config.access_token:
+                await self.send_error(
+                    client, "unauthorized", "设备令牌无效", fatal=True
+                )
+                await client.ws.close()
+                return
+            client.device_id = claimed_device
         client.hello_done = True
         # 流式能力协商（2026-12-04）：
         #   audio_frame = "stream8"  → 显式声明 8 字节流式帧（跳过嗅探）
@@ -2220,7 +2304,14 @@ class DialogueServer:
             deltas.append(chunk)
 
         try:
-            record = await session.send(text, on_delta=on_delta)
+            guarded = self._cost_guard_reply(client)
+            if guarded is not None:
+                # 超限：不请求模型，直接用固定回复走完后面的 TTS 下发，
+                # 用户听到的是一句「今天聊够啦」而不是超时或报错。
+                record = guarded
+                deltas.append(record.assistant_text)
+            else:
+                record = await session.send(text, on_delta=on_delta)
         except LLMError as exc:
             await self.send_error(
                 client, ErrorCode.LLM_FAILED, f"{exc.code}: {exc.message}"

@@ -17,17 +17,30 @@ zjy13 的 WebSocket 端口上挂的 ``/api/devices`` 是**只读**的：``websoc
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | ``/health`` | 探活 |
+| GET | ``/api/admin/session`` | 登录态自检（不需要登录） |
+| POST | ``/api/admin/login`` | 口令登录，成功下发签名 Cookie |
+| POST | ``/api/admin/logout`` | 登出（清 Cookie） |
 | GET | ``/api/memories`` | 列表/检索：``device_id``、``layer``、``query``、``all``、``limit`` |
 | GET | ``/api/memories/stats`` | 按层统计 |
 | GET | ``/api/memories/usage`` | token 用量：``days``（默认 7） |
-| GET | ``/api/memories/export`` | 导出 JSON（含已删除） |
-| DELETE | ``/api/memories/{id}`` | 软删除 |
+| GET | ``/api/memories/export`` | 导出 JSON（含已删除；``versions=1`` 附带版本历史） |
+| GET | ``/api/memories/audit`` | 审计台账：``device_id``、``limit`` |
+| DELETE | ``/api/memories/{id}`` | 软删除；``hard=1`` 彻底删除 |
+| POST | ``/api/memories/purge`` | 彻底删除某设备全部记忆（body: device_id/confirm） |
 | GET | ``/api/tts/engines`` | 两个 TTS 引擎的健康状态 |
 | GET | ``/api/tts/health?engine=`` | 单个引擎健康 |
 | POST | ``/api/tts/synthesize`` | 合成并返回 WAV（body: text/engine/voice_id/speed） |
 
 设备号缺省用 ``MEMORY_DEFAULT_DEVICE``（默认 ``ai-pet-badge``）。
 所有响应带 CORS 头，方便 zjy14 的 Vite 页面（:5173）跨端口调用。
+
+## 登录态与审计（P0-3 / P1-6）
+
+``MEMORY_API_ADMIN_PASSWORD`` + ``MEMORY_API_SESSION_SECRET`` 同时设置后，
+除 ``/health``、``/api/admin/*`` 外的所有接口都要求登录（签名 Cookie）；
+**未设置时行为与现在完全一致**（默认仍只绑回环，可继续用
+``MEMORY_API_TOKEN``）。删除 / 彻底删除 / 导出都会往 ``memory_audit``
+追加一行（谁、何时、哪条、什么动作）。
 """
 
 from __future__ import annotations
@@ -41,6 +54,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .dialogue.memory_store import LAYERS, MemoryStore
+from .security.admin_session import AdminIdentity, AdminSession
 from .tts_api import (
     EngineError,
     EngineUnavailable,
@@ -64,11 +78,14 @@ class MemoryAPI:
         tts: TTSEngineGateway | None = None,
         default_device: str = DEFAULT_DEVICE,
         token: str = "",
+        admin: AdminSession | None = None,
     ) -> None:
         self.store = store
         self.tts = tts if tts is not None else gateway_from_env()
         self.default_device = default_device
         self.token = token
+        #: 登录态；``None`` = 未启用（默认），此时鉴权逻辑与从前完全一致。
+        self.admin = admin if admin is not None else AdminSession.from_env()
 
     # ------------------------------------------------------------------
 
@@ -107,7 +124,15 @@ class MemoryAPI:
                 self.wfile.write(body)
 
             def _cors(self) -> None:
-                self.send_header("Access-Control-Allow-Origin", "*")
+                origin = self.headers.get("Origin")
+                if api.admin is not None and origin:
+                    # 启用登录态后要带 Cookie，而 `*` 与 credentials 不兼容
+                    # （浏览器会直接拒绝），所以必须回显具体来源。
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Access-Control-Allow-Credentials", "true")
+                    self.send_header("Vary", "Origin")
+                else:
+                    self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header(
                     "Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS"
                 )
@@ -127,6 +152,46 @@ class MemoryAPI:
                 query = parse_qs(urlparse(self.path).query)
                 return query.get("token", [""])[0] == api.token
 
+            # ---- 登录态（P0-3）----
+
+            def _identity(self) -> AdminIdentity | None:
+                """当前请求的登录身份；未启用登录态时恒为 ``None``。"""
+                if api.admin is None:
+                    return None
+                return api.admin.identity_from_headers(self.headers)
+
+            def _require_session(self) -> bool:
+                """启用登录态时要求已登录；未启用则恒为 True（行为不变）。"""
+                if api.admin is None:
+                    return True
+                if self._identity() is not None:
+                    return True
+                self._send(401, {"error": "unauthorized", "login_required": True})
+                return False
+
+            def _actor(self) -> str:
+                """审计里的「谁」。登录用户 > 令牌调用 > 本机回环。"""
+                identity = self._identity()
+                if identity is not None:
+                    return identity.user
+                if api.token:
+                    return "token"
+                return "local"
+
+            def _read_json(self) -> dict[str, Any] | None:
+                """读并解析 JSON body；失败返回 ``None``（调用方回 400）。"""
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                if length <= 0 or length > 64 * 1024:
+                    return None
+                try:
+                    payload = json.loads(self.rfile.read(length) or b"{}")
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    return None
+                return payload if isinstance(payload, dict) else None
+
             # ---- 路由 ----
 
             def do_OPTIONS(self) -> None:  # noqa: N802
@@ -144,6 +209,20 @@ class MemoryAPI:
 
                 if path == "/health":
                     self._send(200, {"ok": True})
+                    return
+
+                # 登录态自检：必须放在 _require_session 之前，
+                # 否则页面连「要不要显示登录框」都问不出来。
+                if path == "/api/admin/session":
+                    identity = self._identity()
+                    self._send(200, {
+                        "enabled": api.admin is not None,
+                        "authenticated": identity is not None,
+                        "user": identity.user if identity is not None else "",
+                    })
+                    return
+
+                if not self._require_session():
                     return
 
                 # ---- TTS 引擎 ----
@@ -178,13 +257,38 @@ class MemoryAPI:
                         )
                         return
                     if path == "/api/memories/export":
-                        records = api.store.list(
-                            device, include_deleted=True, limit=10000
+                        # 默认保持旧响应结构；?versions=1 才附带版本历史，
+                        # 免得既有页面/脚本被多出来的字段撑到。
+                        with_versions = query.get("versions") in {"1", "true", "yes"}
+                        if with_versions:
+                            payload = api.store.export_device(
+                                device, include_deleted=True, include_versions=True
+                            )
+                        else:
+                            records = api.store.list(
+                                device, include_deleted=True, limit=10000
+                            )
+                            payload = {
+                                "device": device,
+                                "count": len(records),
+                                "memories": [r.to_dict() for r in records],
+                            }
+                        # 导出也是「谁在什么时候导出了哪台设备」——必须留痕。
+                        api.store.append_audit(
+                            actor=self._actor(),
+                            action="export",
+                            device_key=device,
+                            detail=f"count={payload['count']} versions={with_versions}",
                         )
+                        self._send(200, payload)
+                        return
+                    if path == "/api/memories/audit":
+                        limit = _as_int(query.get("limit"), 200)
                         self._send(200, {
-                            "device": device,
-                            "count": len(records),
-                            "memories": [r.to_dict() for r in records],
+                            "device": query.get("device_id") or "",
+                            "entries": api.store.audit_entries(
+                                query.get("device_id") or None, limit=limit
+                            ),
                         })
                         return
                     if path == "/api/memories":
@@ -224,6 +328,69 @@ class MemoryAPI:
                     return
                 parsed = urlparse(self.path)
                 path = parsed.path.rstrip("/")
+
+                # ---- 登录 / 登出：必须先于 _require_session ----
+                if path == "/api/admin/login":
+                    if api.admin is None:
+                        # 未启用登录态时不提供登录接口，避免页面误以为有会话。
+                        self._send(404, {"error": "登录态未启用"})
+                        return
+                    payload = self._read_json()
+                    if payload is None:
+                        self._send(400, {"error": "invalid body"})
+                        return
+                    cookie = api.admin.login(str(payload.get("password") or ""))
+                    if cookie is None:
+                        logger.warning(
+                            "管理 API 登录失败 peer=%s", self.address_string()
+                        )
+                        self._send(401, {"error": "口令错误"})
+                        return
+                    body = json.dumps(
+                        {"ok": True, "user": api.admin.user}, ensure_ascii=False
+                    ).encode("utf-8")
+                    self._send_bytes(
+                        200, body, "application/json; charset=utf-8",
+                        {"Set-Cookie": api.admin.set_cookie_header(cookie)},
+                    )
+                    return
+                if path == "/api/admin/logout":
+                    if api.admin is None:
+                        self._send(404, {"error": "登录态未启用"})
+                        return
+                    body = json.dumps({"ok": True}, ensure_ascii=False).encode("utf-8")
+                    self._send_bytes(
+                        200, body, "application/json; charset=utf-8",
+                        {"Set-Cookie": api.admin.clear_cookie_header()},
+                    )
+                    return
+
+                if not self._require_session():
+                    return
+
+                # ---- 彻底删除某设备全部记忆（P1-6）----
+                if path == "/api/memories/purge":
+                    if api.store is None:
+                        self._send(503, {"error": "记忆库未启用（MEMORY=0）"})
+                        return
+                    payload = self._read_json()
+                    if payload is None:
+                        self._send(400, {"error": "invalid body"})
+                        return
+                    device = str(payload.get("device_id") or "").strip()
+                    # 必须显式 confirm：这是不可恢复的删除，
+                    # 少一个字段就清库的事故不能发生在管理接口上。
+                    if not device or payload.get("confirm") is not True:
+                        self._send(400, {"error": "需要 device_id 与 confirm=true"})
+                        return
+                    try:
+                        removed = api.store.purge(device, actor=self._actor())
+                    except ValueError as exc:
+                        self._send(400, {"error": str(exc)})
+                        return
+                    self._send(200, {"device": device, "purged": True, "removed": removed})
+                    return
+
                 if path != "/api/tts/synthesize":
                     self._send(404, {"error": "not found"})
                     return
@@ -287,6 +454,8 @@ class MemoryAPI:
                 if not self._authorized():
                     self._send(401, {"error": "unauthorized"})
                     return
+                if not self._require_session():
+                    return
                 parsed = urlparse(self.path)
                 query = {k: v[-1] for k, v in parse_qs(parsed.query).items()}
                 parts = parsed.path.strip("/").split("/")
@@ -302,7 +471,20 @@ class MemoryAPI:
                 if api.store is None:
                     self._send(503, {"error": "记忆库未启用（MEMORY=0）"})
                     return
-                ok = api.store.delete(device, memory_id)
+                actor = self._actor()
+                if query.get("hard") in {"1", "true", "yes"}:
+                    # 彻底删除：软删记录与版本一起 DELETE，不可恢复。
+                    try:
+                        removed = api.store.purge(device, memory_id, actor=actor)
+                    except ValueError as exc:
+                        self._send(400, {"error": str(exc)})
+                        return
+                    self._send(
+                        200 if removed else 404,
+                        {"purged": bool(removed), "id": memory_id, "removed": removed},
+                    )
+                    return
+                ok = api.store.delete(device, memory_id, actor=actor)
                 self._send(200 if ok else 404, {"deleted": ok, "id": memory_id})
 
         return Handler
@@ -328,9 +510,12 @@ def start_memory_api(
     token: str = "",
     default_device: str = DEFAULT_DEVICE,
     tts: TTSEngineGateway | None = None,
+    admin: AdminSession | None = None,
 ) -> ThreadingHTTPServer:
     """在后台线程启动管理 API，返回 server（调用方负责持有引用）。"""
-    api = MemoryAPI(store, tts=tts, default_device=default_device, token=token)
+    api = MemoryAPI(
+        store, tts=tts, default_device=default_device, token=token, admin=admin
+    )
     httpd = ThreadingHTTPServer((host, port), api.make_handler())
     thread = threading.Thread(
         target=httpd.serve_forever, name="memory-api", daemon=True
@@ -359,6 +544,7 @@ def start_from_env(store: MemoryStore | None) -> ThreadingHTTPServer | None:
         return start_memory_api(
             store, host, port,
             token=token, default_device=device, tts=gateway_from_env(),
+            # admin=None → MemoryAPI 内部按环境变量决定是否启用登录态
         )
     except OSError as exc:
         logger.warning("管理 API 启动失败（端口 %d 可能被占用）: %s", port, exc)

@@ -1,0 +1,29 @@
+[Unit]
+Description=zjy13 WebSocket 对话服务端（含管理 API :8766）
+Documentation=file:///opt/zjy13/deploy/README.md
+After=network-online.target zjy13-tts.service
+Wants=network-online.target
+# 引擎先于 WS：WS 启动时自己也会做一次 TTS 健康检查，失败返回退出码 2。
+# 这里用 Requires 让"引擎没起来"直接变成"WS 不启动"，而不是反复重启刷日志。
+Requires=zjy13-tts.service
+
+[Service]
+Type=simple
+User=zjy
+WorkingDirectory=/opt/zjy13
+EnvironmentFile=/etc/zjy13/zjy13.env
+Environment=PYTHONUTF8=1
+# 等引擎就绪再启动（最多 60 秒）；引擎不可用时 health_check.py 返回 2。
+ExecStartPre=/opt/zjy13/.venv-asr/bin/python /opt/zjy13/deploy/scripts/health_check.py --engine-only --wait 60
+# 绑回环：板子经反向代理（443）接入。
+# 若要板子直连，必须先启用设备令牌，否则等于把 ASR/LLM/TTS 额度开放给整个局域网。
+# 令牌不要写死在本文件里：access_token 来自启动参数 --token（或令牌库），
+# 用 wrapper 脚本或 ExecStart=/bin/sh -lc 从 EnvironmentFile 取。
+ExecStart=/opt/zjy13/.venv-asr/bin/python -m server.ws.server --host 127.0.0.1 --port 8765
+Restart=always
+RestartSec=5
+TimeoutStartSec=180
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

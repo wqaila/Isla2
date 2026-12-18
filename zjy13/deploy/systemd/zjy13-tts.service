@@ -1,0 +1,25 @@
+[Unit]
+Description=zjy13 TTS 引擎（CosyVoice3）
+Documentation=file:///opt/zjy13/deploy/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zjy
+WorkingDirectory=/opt/zjy13
+EnvironmentFile=/etc/zjy13/zjy13.env
+# 引擎只监听回环：对外访问一律经反向代理（见 deploy/README.md 第七节）。
+# 真实入口是 scripts/tts_server_wsl.py（FastAPI + uvicorn），
+# 监听地址与端口由 TTS_HOST / TTS_PORT 决定，默认 127.0.0.1:50000。
+# WSL2 里用的 venv 是 ~/cosyvoice-venv；迁到 Linux 服务器后把下面路径
+# 换成服务器上实际存在的 venv（脚本依赖 numpy/torch/fastapi/uvicorn）。
+ExecStart=/opt/zjy13/.venv-tts/bin/python /opt/zjy13/scripts/tts_server_wsl.py
+Restart=always
+RestartSec=5
+# 引擎起得慢（要加载模型并预热，约 15-20 秒），别把慢启动当成崩溃
+TimeoutStartSec=300
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -5,6 +5,26 @@
 
 ---
 
+## 〇、版本对应表（发布前必须同步）
+
+| 服务端提交 / 版本 | JSON 信封 `PROTOCOL_VERSION` | 流式上行 `STREAM_PROTOCOL_VERSION` | 固件 | 固件侧协议版本 | 板子分区布局 |
+| --- | --- | --- | --- | --- | --- |
+| `f6b255c`（v4.19.0，流式上行 v2） | 1 | 2 | `ai_pet_badge`（板上实际运行） | `PROTO_VERSION` = 1（`voice_client.c`） | factory@0x20000 / 9MB |
+| `f6b255c` | 1 | 2 | `zjy13_voice`（协议验证用，**未上板**） | `APP_PROTOCOL_VERSION` = 1（`app_config.h`） | factory@0x10000 / 4MB |
+
+三点必须记住：
+
+1. **JSON 信封版本（1）与流式上行版本（2）是两套编号**，不要混用。流式上行
+   帧头固定 8 字节（`turn_id` / `seq` / `flags` / `plen`，各 uint16），
+   与固件侧 `STREAM_HDR_SIZE` 字节级等价（`tools/fw_protocol_equiv.py` 校验）。
+2. **`device_hello.firmware` 不能当版本依据**：`zjy13_voice` 填的是
+   `esp_app_get_description()->version`（真实 app 版本），而 `ai_pet_badge`
+   目前硬编码 `"1.0"`。板子真实版本看 `idf.py` 打印的 App version。
+3. **两套固件分区表不同**，混刷会覆盖 `0x8000` 处的分区表。刷录走
+   `scripts/flash_firmware.ps1`（烧录前做分区防呆，`-DryRun` 只做检查）。
+
+---
+
 ## 一、为什么用 WebSocket
 
 | 方案 | 判断 | 原因 |
