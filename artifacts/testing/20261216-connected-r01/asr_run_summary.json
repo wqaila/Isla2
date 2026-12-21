@@ -1,0 +1,22 @@
+﻿[
+    {
+        "label":  "asr_environment",
+        "cwd":  "D:\\xiangmudaima\\zjy13",
+        "command":  "D:\\xiangmudaima\\zjy13\\.venv-asr\\Scripts\\python.exe -m asr.transcribe --check-env",
+        "started_utc":  "2026-12-16T09:05:00.7033841+00:00",
+        "ended_utc":  "2026-12-16T09:05:18.0712323+00:00",
+        "duration_s":  17.368,
+        "exit_code":  0,
+        "output":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\asr_environment.txt"
+    },
+    {
+        "label":  "asr_single_sample",
+        "cwd":  "D:\\xiangmudaima\\zjy13",
+        "command":  "D:\\xiangmudaima\\zjy13\\.venv-asr\\Scripts\\python.exe -m asr.transcribe tests\\audio\\asr_example.wav --json",
+        "started_utc":  "2026-12-16T09:05:18.2886757+00:00",
+        "ended_utc":  "2026-12-16T09:05:26.2492753+00:00",
+        "duration_s":  7.961,
+        "exit_code":  0,
+        "output":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\asr_single_sample.txt"
+    }
+]

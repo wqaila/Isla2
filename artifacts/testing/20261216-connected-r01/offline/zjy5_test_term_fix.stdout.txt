@@ -1,0 +1,21 @@
+  ✓ test_confirmed_replacements
+  ✓ test_homophone_zi
+  ✓ test_zhuhuo_cluster
+  ✓ test_yingjie_cluster
+  ✓ test_yayi_cluster
+  ✓ test_lvzhe_cluster
+  ✓ test_shiyuan_cluster
+  ✓ test_zhongyan_and_song
+  ✓ test_cascade_replacement
+  ✓ test_zhaohuo_not_overreplaced
+  ✓ test_conservative_no_fuzzy
+  ✓ test_longest_first
+  ✓ test_suspicious_report_only
+  ✓ test_find_suspicious_guided_filters_noise
+  ✓ test_find_suspicious_guided_keeps_real_errors
+  ✓ test_find_suspicious_reports_admitting_term
+  ✓ test_find_suspicious_wide_mode
+  ✓ test_find_suspicious_min_count
+  ✓ test_find_suspicious_skips_punctuation
+
+test_term_fix：通过 19，失败 0

@@ -107,6 +107,8 @@ static void refresh(lv_timer_t *timer)
     int code = state.code;
     time_t observed = state.observed;
     unsigned weather_failures = state.weather_failures;
+    int voice_state = state.voice_state;
+    int volume = state.volume;
     portEXIT_CRITICAL(&state_mux);
     uint32_t dot = connected ? 0x79B5A7 : 0xC8B8D2;
     if (dot != previous_dot) {
@@ -119,8 +121,8 @@ static void refresh(lv_timer_t *timer)
     /* 语音状态：没启用时不显示任何字样，保持原界面干净。
      * 已启用时在状态后追加音量，例如「语音待命 60」。 */
     {
-        int vs = state.voice_state;
-        int vol = state.volume;
+        int vs = voice_state;
+        int vol = volume;
         const char *vt = NULL;
         uint32_t vc = 0xB8A1B8;
         switch (vs) {
@@ -174,6 +176,13 @@ static void refresh(lv_timer_t *timer)
         }
         text_if_changed(weather_label, weather_hint);
     }
+}
+
+void badge_dashboard_refresh_now(void)
+{
+    bsp_display_lock(-1);
+    refresh(NULL);
+    bsp_display_unlock();
 }
 
 void badge_dashboard_create(lv_obj_t *screen)

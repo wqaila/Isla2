@@ -1,0 +1,396 @@
+{
+  "started_at_local": "2026-12-18 12:53:55",
+  "base_url": "http://127.0.0.1:50000",
+  "health": {
+    "status": 200,
+    "payload": {
+      "ok": true,
+      "engine": "cosyvoice3",
+      "model": "Fun-CosyVoice3-0.5B-2512",
+      "sample_rate": 24000,
+      "device": "cuda",
+      "gpu": "NVIDIA GeForce RTX 5070",
+      "arch_match": true,
+      "torch": "2.8.0+cu128",
+      "load_s": 9.91,
+      "warmup_s": 3.56,
+      "prompt_cached": true,
+      "voice_id": "elysia",
+      "voices": [
+        {
+          "voice_id": "elysia",
+          "ref_wav": "/mnt/d/xiangmudaima/zjy13/server/characters/voices/elysia/ref_elysia.wav",
+          "is_builtin": false
+        }
+      ]
+    }
+  },
+  "known_sentence": {
+    "buffered": {
+      "status": 200,
+      "total_ms": 3159.2,
+      "rtf": 0.8402,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "3.760",
+        "x-total-ms": "3047.6",
+        "x-rtf": "0.8105",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 90240,
+        "duration_s": 3.76,
+        "peak_int16": 31672,
+        "rms_int16": 4443.0,
+        "clipped_samples": 0
+      },
+      "bytes": 180524
+    },
+    "stream": {
+      "status": 200,
+      "first_ms": 1711.3,
+      "total_ms": 3209.2,
+      "duration_s": 3.36,
+      "rtf": 0.9551,
+      "chunks": 5,
+      "max_chunk": 49152,
+      "max_gap_ms": 1493.8,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "pcm_bytes": 161280
+    }
+  },
+  "stream_vs_buffered": {
+    "10": {
+      "chars": 10,
+      "text": "你好呀今天天气真不错",
+      "buffered": {
+        "status": 200,
+        "total_ms": 2034.8,
+        "rtf": 0.7948,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-duration": "2.560",
+          "x-total-ms": "1917.9",
+          "x-rtf": "0.7492",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "audio": {
+          "sample_rate": 24000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "frames": 61440,
+          "duration_s": 2.56,
+          "peak_int16": 26275,
+          "rms_int16": 3643.5,
+          "clipped_samples": 0
+        },
+        "bytes": 122924
+      },
+      "stream": {
+        "status": 200,
+        "first_ms": 2028.8,
+        "total_ms": 3188.8,
+        "duration_s": 2.92,
+        "rtf": 1.092,
+        "chunks": 4,
+        "max_chunk": 49152,
+        "max_gap_ms": 1155.6,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "pcm_bytes": 140160
+      }
+    },
+    "30": {
+      "chars": 30,
+      "text": "舰长今天辛苦了，要不要先休息一下呢？我一直都在这里陪着你呀。",
+      "buffered": {
+        "status": 200,
+        "total_ms": 4778.7,
+        "rtf": 0.8183,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-duration": "5.840",
+          "x-total-ms": "4632.5",
+          "x-rtf": "0.7932",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "audio": {
+          "sample_rate": 24000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "frames": 140160,
+          "duration_s": 5.84,
+          "peak_int16": 25480,
+          "rms_int16": 3428.6,
+          "clipped_samples": 0
+        },
+        "bytes": 280364
+      },
+      "stream": {
+        "status": 200,
+        "first_ms": 1876.9,
+        "total_ms": 5879.8,
+        "duration_s": 5.84,
+        "rtf": 1.0068,
+        "chunks": 7,
+        "max_chunk": 49152,
+        "max_gap_ms": 1575.5,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "pcm_bytes": 280320
+      }
+    },
+    "80": {
+      "chars": 65,
+      "text": "舰长今天辛苦了，要不要先休息一下呢？我一直都在这里陪着你呀。今天也要记得好好吃饭，别总是忙到忘记时间。等忙完了我们再一起聊聊天吧。",
+      "buffered": {
+        "status": 200,
+        "total_ms": 7374.0,
+        "rtf": 0.5947,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-duration": "12.400",
+          "x-total-ms": "7259.7",
+          "x-rtf": "0.5855",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "audio": {
+          "sample_rate": 24000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "frames": 297600,
+          "duration_s": 12.4,
+          "peak_int16": 26000,
+          "rms_int16": 3886.9,
+          "clipped_samples": 0
+        },
+        "bytes": 595244
+      },
+      "stream": {
+        "status": 200,
+        "first_ms": 1801.2,
+        "total_ms": 12702.6,
+        "duration_s": 13.24,
+        "rtf": 0.9594,
+        "chunks": 15,
+        "max_chunk": 49152,
+        "max_gap_ms": 2082.7,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "pcm_bytes": 635520
+      }
+    },
+    "150": {
+      "chars": 150,
+      "text": "舰长今天辛苦了，要不要先休息一下呢？我一直都在这里陪着你呀。今天也要记得好好吃饭，别总是忙到忘记时间。等忙完了我们再一起聊聊天吧。舰长今天辛苦了，要不要先休息一下呢？我一直都在这里陪着你呀。今天也要记得好好吃饭，别总是忙到忘记时间。等忙完了我们再一起聊聊天吧。舰长今天辛苦了，要不要先休息一下呢？我一",
+      "buffered": {
+        "status": 200,
+        "total_ms": 19828.6,
+        "rtf": 1.5939,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-duration": "12.440",
+          "x-total-ms": "19705.5",
+          "x-rtf": "1.5840",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "audio": {
+          "sample_rate": 24000,
+          "channels": 1,
+          "bits_per_sample": 16,
+          "frames": 298560,
+          "duration_s": 12.44,
+          "peak_int16": 28885,
+          "rms_int16": 4171.6,
+          "clipped_samples": 0
+        },
+        "bytes": 597164
+      },
+      "stream": {
+        "status": 200,
+        "first_ms": 1745.4,
+        "total_ms": 27914.9,
+        "duration_s": 30.08,
+        "rtf": 0.928,
+        "chunks": 34,
+        "max_chunk": 49152,
+        "max_gap_ms": 2263.1,
+        "headers": {
+          "x-sample-rate": "24000",
+          "x-engine": "cosyvoice3",
+          "x-voice-id": "elysia"
+        },
+        "pcm_bytes": 1443840
+      }
+    }
+  },
+  "speed": {
+    "0.8": {
+      "status": 200,
+      "total_ms": 2238.5,
+      "rtf": 0.533,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "4.200",
+        "x-total-ms": "2036.7",
+        "x-rtf": "0.4849",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 100800,
+        "duration_s": 4.2,
+        "peak_int16": 25413,
+        "rms_int16": 3449.9,
+        "clipped_samples": 0
+      },
+      "bytes": 201644
+    },
+    "1.0": {
+      "status": 200,
+      "total_ms": 2984.2,
+      "rtf": 0.829,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "3.600",
+        "x-total-ms": "2782.6",
+        "x-rtf": "0.7730",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 86400,
+        "duration_s": 3.6,
+        "peak_int16": 26074,
+        "rms_int16": 3682.9,
+        "clipped_samples": 0
+      },
+      "bytes": 172844
+    },
+    "1.2": {
+      "status": 200,
+      "total_ms": 2837.0,
+      "rtf": 1.0132,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "2.800",
+        "x-total-ms": "2660.0",
+        "x-rtf": "0.9500",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 67200,
+        "duration_s": 2.8,
+        "peak_int16": 19736,
+        "rms_int16": 2931.8,
+        "clipped_samples": 0
+      },
+      "bytes": 134444
+    },
+    "0.5": {
+      "status": 200,
+      "total_ms": 2658.1,
+      "rtf": 0.4003,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "6.640",
+        "x-total-ms": "2525.6",
+        "x-rtf": "0.3804",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 159360,
+        "duration_s": 6.64,
+        "peak_int16": 25839,
+        "rms_int16": 3208.9,
+        "clipped_samples": 0
+      },
+      "bytes": 318764
+    },
+    "2.0": {
+      "status": 200,
+      "total_ms": 3070.0,
+      "rtf": 1.6506,
+      "headers": {
+        "x-sample-rate": "24000",
+        "x-duration": "1.860",
+        "x-total-ms": "2942.1",
+        "x-rtf": "1.5818",
+        "x-engine": "cosyvoice3",
+        "x-voice-id": "elysia"
+      },
+      "audio": {
+        "sample_rate": 24000,
+        "channels": 1,
+        "bits_per_sample": 16,
+        "frames": 44640,
+        "duration_s": 1.86,
+        "peak_int16": 17692,
+        "rms_int16": 2240.7,
+        "clipped_samples": 0
+      },
+      "bytes": 89324
+    }
+  },
+  "invalid": {
+    "empty": {
+      "status": 400,
+      "body": "{\"detail\":\"text is empty\"}"
+    },
+    "too_long": {
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"string_too_long\",\"loc\":[\"body\",\"text\"],\"msg\":\"String should have at most 500 characters\",\"input\":\"测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测测"
+    },
+    "unknown_voice": {
+      "status": 400,
+      "body": "{\"detail\":\"unknown voice_id 'not-a-voice', available: ['elysia']\"}"
+    },
+    "speed_low": {
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"body\",\"speed\"],\"msg\":\"Input should be greater than or equal to 0.5\",\"input\":0.4,\"ctx\":{\"ge\":0.5}}]}"
+    },
+    "speed_high": {
+      "status": 422,
+      "body": "{\"detail\":[{\"type\":\"less_than_equal\",\"loc\":[\"body\",\"speed\"],\"msg\":\"Input should be less than or equal to 2\",\"input\":2.1,\"ctx\":{\"le\":2.0}}]}"
+    }
+  },
+  "health_after": {
+    "status": 200
+  },
+  "finished_at_local": "2026-12-18 12:55:40"
+}

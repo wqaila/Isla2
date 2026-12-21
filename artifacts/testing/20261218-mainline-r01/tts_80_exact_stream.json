@@ -1,0 +1,16 @@
+{
+  "chars": 80,
+  "status": 200,
+  "first_ms": 2217.4,
+  "total_ms": 16544.1,
+  "duration_s": 15.88,
+  "chunks": 17,
+  "max_chunk": 49152,
+  "max_gap_ms": 2174.7,
+  "rtf": 1.0418,
+  "headers": {
+    "x-sample-rate": "24000",
+    "x-engine": "cosyvoice3",
+    "x-voice-id": "elysia"
+  }
+}

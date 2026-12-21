@@ -1,0 +1,115 @@
+{
+  "root_cause": "STREAM_TX_TIMEOUT_MS=200ms < lwIP CONFIG_LWIP_TCP_RTO_TIME=1500ms; Wi-Fi packet loss caused transport_base poll_write select timeout, esp_websocket_client aborted connection.",
+  "firmware_changes": {
+    "STREAM_TX_TIMEOUT_MS": 2500,
+    "UPLINK_CHANNELS": 1,
+    "UPLINK_CHUNK_BYTES": 3200,
+    "CHUNK_MS": 100,
+    "CONFIG_LWIP_TCP_SND_BUF_DEFAULT": 32768,
+    "CONFIG_LWIP_TCP_WND_DEFAULT": 16384,
+    "CONFIG_LWIP_TCP_RECVMBOX_SIZE": 12
+  },
+  "server_changes": {
+    "STREAM_SILENCE_S": 3.0,
+    "sanitize_transcript": "drop degenerate transcript (len>=5, unique chars<=3 or top-char ratio>=0.6)"
+  },
+  "final_firmware": {
+    "size": 8979552,
+    "sha256": "feb0fac63b832152e7b5847a8e04e513fbeaafeff04e7f2b4ad450da2d8957a1",
+    "flash_readback_match": true,
+    "bootloader_sha256": "e4b5fb9ea59d44eee3ee9811628229164bf7cbab8be6781bb07b55d1ae05dbe8",
+    "partition_table_sha256": "354646b9e599ca7877ba0a3c98b256900a22c00bef6172ce3b24fd0510a80f23",
+    "assets_sha256": "3fa945a0418e540cba698b5d5a29c4c21ce932b60218f4f0eaf5421f9510bf8b"
+  },
+  "verification": {
+    "serial_5_rounds": {
+      "poll_write": 0,
+      "send_error": 0,
+      "upload_failed": 0,
+      "wifi_disconnect": 0,
+      "playback_done": 4,
+      "asr_empty": 1
+    },
+    "board_soak_5_rounds": {
+      "generated_at": "2026-12-18 14:56:03",
+      "device_id": "ai-pet-badge",
+      "port": "COM7",
+      "rounds": 5,
+      "spoken_rounds": 5,
+      "asr_empty": [],
+      "completed": 5,
+      "close_rate": 1.0,
+      "watchdogs": [],
+      "hanging": [],
+      "late_event_rounds": [],
+      "turn_ms": {
+        "p50": 18332.7,
+        "p95": 20877.0,
+        "max": 20877.0
+      },
+      "audio_s": {
+        "p50": 11.9,
+        "max": 16.1
+      },
+      "failed_rounds": [],
+      "thresholds": {
+        "require_close_rate": 0.95,
+        "max_watchdogs": 0,
+        "max_hanging": 0,
+        "min_spoken_ratio": 0.8
+      },
+      "failures": [],
+      "passed": true
+    },
+    "board_soak_20_rounds": {
+      "generated_at": "2026-12-18 15:01:12",
+      "device_id": "ai-pet-badge",
+      "port": "COM7",
+      "rounds": 20,
+      "spoken_rounds": 10,
+      "asr_empty": [
+        3,
+        4,
+        7,
+        8,
+        9,
+        12,
+        13,
+        16,
+        18,
+        19
+      ],
+      "completed": 10,
+      "close_rate": 1.0,
+      "watchdogs": [],
+      "hanging": [],
+      "late_event_rounds": [],
+      "turn_ms": {
+        "p50": 11496.0,
+        "p95": 23919.1,
+        "max": 24733.4
+      },
+      "audio_s": {
+        "p50": 12.2,
+        "max": 14.5
+      },
+      "failed_rounds": [],
+      "thresholds": {
+        "require_close_rate": 0.95,
+        "max_watchdogs": 0,
+        "max_hanging": 0,
+        "min_spoken_ratio": 0.8
+      },
+      "failures": [
+        "有效语音轮 10/20 低于要求 80%（ASR 多为空：麦克风没听到声音）"
+      ],
+      "passed": false
+    },
+    "asr_noise_live": {
+      "result": "asr_empty",
+      "llm_started": false,
+      "evidence": "stream_sim_noise_after_fix2.log"
+    },
+    "zjy13_pytest": "777 passed"
+  }
+}

@@ -1,0 +1,23 @@
+node:internal/fs/watchers:323
+    const error = new UVException({
+                  ^
+
+Error: EBUSY: resource busy or locked, watch 'D:\xiangmudaima\zjy14\web\src\.App.tsx.20308.1df02006-082d-4277-afe2-4ad66de20942.tmpdir\App.tsx.tmp'
+    at FSWatcher.<computed> (node:internal/fs/watchers:323:19)
+    at Object.watch (node:fs:2608:36)
+    at createFsWatchInstance (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:42780:17)
+    at setFsWatchListener (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:42827:15)
+    at NodeFsHandler._watchWithNodeFs (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:42982:14)
+    at NodeFsHandler._handleFile (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:43046:23)
+    at NodeFsHandler._addToNodeFs (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:43288:21)
+Emitted 'error' event on FSWatcher instance at:
+    at FSWatcher._handleError (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:44481:10)
+    at NodeFsHandler._addToNodeFs (file:///D:/xiangmudaima/zjy14/web/node_modules/.pnpm/vite@5.4.21/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:43296:18) {
+  errno: -4082,
+  syscall: 'watch',
+  code: 'EBUSY',
+  path: 'D:\\xiangmudaima\\zjy14\\web\\src\\.App.tsx.20308.1df02006-082d-4277-afe2-4ad66de20942.tmpdir\\App.tsx.tmp',
+  filename: 'D:\\xiangmudaima\\zjy14\\web\\src\\.App.tsx.20308.1df02006-082d-4277-afe2-4ad66de20942.tmpdir\\App.tsx.tmp'
+}
+
+Node.js v24.21.0

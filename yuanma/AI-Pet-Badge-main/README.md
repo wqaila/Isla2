@@ -33,7 +33,7 @@
 
 ## 构建与烧录
 
-使用 ESP-IDF **5.5.3**。组件版本在 main/idf_component.yml 和 dependencies.lock 中固定。板级驱动来自 Waveshare 官方仓库提交 139e6db584f3737fcfc6a958ee83b79fb69d317c，保留各文件的上游许可。
+使用 ESP-IDF **5.5.5**。组件版本在 main/idf_component.yml 和 dependencies.lock 中固定。板级驱动来自 Waveshare 官方仓库提交 139e6db584f3737fcfc6a958ee83b79fb69d317c，保留各文件的上游许可。
 
 工程路径需无空格。Windows SDK 入口见 tools/Enter-Idf.ps1，安装目录不同时调整该脚本。
 

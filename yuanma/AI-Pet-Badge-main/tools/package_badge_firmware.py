@@ -49,7 +49,7 @@ def main():
     manifest={"character":args.character,"name":NAMES[args.character],"mode":"shake_only",
               "orientation_enabled":False,"gyro_enabled":False,"export_action":"files_only",
               "idle":"standing" if args.character=="qinglan" else "seated",
-              "idf":"5.5.3","file_sha256":hashes,"flash_files":flash["flash_files"],
+              "idf":"5.5.5","file_sha256":hashes,"flash_files":flash["flash_files"],
               "source_base_commit":base_commit,"source_commit":None if dirty else base_commit,"source_dirty":dirty,
               "source_sha256":{p.name:digest(p) for p in sorted((ROOT/"firmware/ai_pet_badge/main").glob("*"))
                                if p.suffix in (".c",".h") and p.name!="wifi_config.h"}}

@@ -1,0 +1,8 @@
+﻿{
+    "checked_at":  "2026-12-16T17:52:35.3222362+08:00",
+    "pid":  1032,
+    "command":  "python -m custom_voice.server",
+    "cwd":  "/mnt/d/xiangmudaima/zjy14",
+    "stopped":  true,
+    "reason":  "Voice smoke postponed; release our extra TTS model only"
+}

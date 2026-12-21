@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-18 15:01:12",
+  "device_id": "ai-pet-badge",
+  "port": "COM7",
+  "rounds": 20,
+  "spoken_rounds": 10,
+  "asr_empty": [
+    3,
+    4,
+    7,
+    8,
+    9,
+    12,
+    13,
+    16,
+    18,
+    19
+  ],
+  "completed": 10,
+  "close_rate": 1.0,
+  "watchdogs": [],
+  "hanging": [],
+  "late_event_rounds": [],
+  "turn_ms": {
+    "p50": 11496.0,
+    "p95": 23919.1,
+    "max": 24733.4
+  },
+  "audio_s": {
+    "p50": 12.2,
+    "max": 14.5
+  },
+  "failed_rounds": [],
+  "thresholds": {
+    "require_close_rate": 0.95,
+    "max_watchdogs": 0,
+    "max_hanging": 0,
+    "min_spoken_ratio": 0.8
+  },
+  "failures": [
+    "有效语音轮 10/20 低于要求 80%（ASR 多为空：麦克风没听到声音）"
+  ],
+  "passed": false
+}

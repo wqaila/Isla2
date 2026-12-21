@@ -1,0 +1,8 @@
+﻿{
+    "command":  "cmd.exe /d /c call 一键启动控制台.bat",
+    "exit_code":  0,
+    "browser_flag_passed":  true,
+    "reused_console_port":  50101,
+    "local_voice_services_started":  false,
+    "verified_at":  "2026-12-17T14:13:00.0964081+08:00"
+}

@@ -53,6 +53,39 @@ function Test-PortListening([int]$port) {
     return $false
 }
 
+function Test-PortAvailable([int]$port) {
+    $probeScript = 'import socket, sys; sock = socket.socket(); sock.bind((socket.inet_ntoa(bytes((127,0,0,1))), int(sys.argv[1]))); sock.close()'
+    try {
+        $null = & $python -c $probeScript $port 2>$null
+        $probeExitCode = $LASTEXITCODE
+        return ($probeExitCode -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Find-AvailablePort([int]$startingPort) {
+    $lastPort = [Math]::Min(65535, $startingPort + 99)
+    for ($candidate = $startingPort; $candidate -le $lastPort; $candidate++) {
+        if (Test-PortListening $candidate) {
+            if (Test-LauncherReady $candidate) { return $candidate }
+        } elseif (Test-PortAvailable $candidate) {
+            return $candidate
+        }
+    }
+    return 0
+}
+
+function Test-LauncherReady([int]$port) {
+    try {
+        $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/status" `
+            -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
+        return $r.StatusCode -eq 200
+    } catch {
+        return $false
+    }
+}
+
 function Wait-Http([string]$url, [int]$seconds) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
@@ -184,7 +217,26 @@ if (-not $npmOk) {
 
 # ---------------------------------------------------------------- 启动器
 Write-Step "启动器（:$LauncherPort）"
+$reuseLauncher = $false
 if (Test-PortListening $LauncherPort) {
+    $reuseLauncher = Test-LauncherReady $LauncherPort
+}
+if (-not $reuseLauncher -and (-not (Test-PortAvailable $LauncherPort) -or (Test-PortListening $LauncherPort))) {
+    $requestedPort = $LauncherPort
+    $LauncherPort = Find-AvailablePort ($LauncherPort + 1)
+    if ($LauncherPort -le 0) {
+        Write-Err2 "启动器端口 $requestedPort 不可用，且后续 100 个端口均无法绑定"
+        exit 1
+    }
+    $reuseLauncher = Test-LauncherReady $LauncherPort
+    if ($reuseLauncher) {
+        Write-Warn2 "启动器端口 $requestedPort 不可用，复用运行于 $LauncherPort 的控制台"
+    } else {
+        Write-Warn2 "启动器端口 $requestedPort 不可用，改用 $LauncherPort"
+    }
+}
+
+if ($reuseLauncher) {
     Write-Ok "已在运行，复用"
 } else {
     $logDir = Join-Path $root "logs\launcher"
@@ -222,12 +274,22 @@ if (Test-PortListening $WebPort) {
     # 句柄。所以如果把本脚本的 stdout 接到管道（如 `| Tee-Object x.log`），
     # 调用方会一直等到服务退出才返回 —— 这是 Windows 句柄继承的固有行为，
     # 不是脚本缺陷。正常用 .bat 或直接运行 .ps1 不涉及管道，2.3 秒即返回。
-    Start-Process -FilePath "cmd.exe" `
-        -ArgumentList @("/c", "npm run dev") `
-        -WorkingDirectory $webDir `
-        -RedirectStandardOutput $webLog `
-        -RedirectStandardError $webErr `
-        -WindowStyle Hidden | Out-Null
+    $previousLauncherTarget = $env:ZJY14_LAUNCHER
+    $env:ZJY14_LAUNCHER = "http://127.0.0.1:$LauncherPort"
+    try {
+        Start-Process -FilePath "cmd.exe" `
+            -ArgumentList @("/c", "npm run dev") `
+            -WorkingDirectory $webDir `
+            -RedirectStandardOutput $webLog `
+            -RedirectStandardError $webErr `
+            -WindowStyle Hidden | Out-Null
+    } finally {
+        if ($null -eq $previousLauncherTarget) {
+            Remove-Item Env:ZJY14_LAUNCHER -ErrorAction SilentlyContinue
+        } else {
+            $env:ZJY14_LAUNCHER = $previousLauncherTarget
+        }
+    }
     if (Wait-Http "$webUrl/" 40) {
         Write-Ok "已启动并可用"
     } else {

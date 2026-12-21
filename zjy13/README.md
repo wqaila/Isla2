@@ -355,7 +355,7 @@ zjy14 界面侧栏「语音引擎」（`/engines`）：两个 TTS 引擎（本�
 .\.venv-asr\Scripts\python.exe -m pytest tests -q
 ```
 
-实测：**`.venv` 766 passed**，**`.venv-asr` 776 passed**（ASR 用例在 asr 环境不会跳过）。
+实测：**`.venv` 920 passed**，**`.venv-asr` 930 passed**（ASR 用例在 asr 环境不会跳过）。
 
 > `conftest.py` 会在缺少 torch 时自动跳过 ASR 引擎测试，
 > 因此两个环境都能用一条命令跑完，不会在收集阶段中断。
@@ -586,8 +586,8 @@ zjy13/
 │  ├─ stream_sim.py             # 流式上行（v2）协议模拟器，不带板子验端到端
 │  ├─ fw_protocol_equiv.py      # 固件字节级协议等价验证
 │  └─ ...
-├─ tests/                       # 766 + 776 个测试
-├─ docs/                        # 39 篇技术文档
+├─ tests/                       # 920 + 930 个测试
+├─ docs/                        # 40 篇技术文档
 └─ backup/esp32/                # 原厂固件备份（16MB，3 份副本）
 ```
 

@@ -1,0 +1,6 @@
+{"phase": "start", "turn_id": "t1"}
+{"phase": "end", "turn_id": "t1", "reason": "playback_done"}
+{not json
+
+{"phase": "event", "event": "late_playback_done"}
+{"phase": "end", "turn_id": "t2", "reason": "playback_timeout"}

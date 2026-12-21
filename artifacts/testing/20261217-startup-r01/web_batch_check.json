@@ -1,0 +1,7 @@
+﻿{
+    "command":  "cmd.exe /d /c call 一键启动网页.bat",
+    "exit_code":  0,
+    "browser_flag_passed":  true,
+    "local_voice_services_started":  false,
+    "verified_at":  "2026-12-17T14:12:09.7316745+08:00"
+}

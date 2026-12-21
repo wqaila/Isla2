@@ -1,0 +1,1 @@
+{"index": 1, "record_s": 6.0, "reason": "asr_failed", "ok": false, "asr_empty": false, "turn_ms": 1161.0, "audio_s": 0.0, "asr_text": "", "reply": "", "timings": {"asr_ms": 92.8, "llm_first_ms": null, "llm_total_ms": null, "tts_first_ms": null, "playback_ms": null}, "late_events": 0, "note": ""}

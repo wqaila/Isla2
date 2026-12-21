@@ -1,0 +1,6 @@
+  ✓ test_speaker_model_default_matches_library
+  ✓ test_speaker_role_default_matches_library
+  ✓ test_main_imports_constants
+  ✓ test_help_text_not_stale
+
+test_cli_defaults：通过 4，失败 0

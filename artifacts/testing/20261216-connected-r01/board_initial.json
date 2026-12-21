@@ -1,0 +1,166 @@
+[
+  {
+    "at_utc": "2026-12-16T08:56:33.193654+00:00",
+    "command": null,
+    "duration_s": 2.077999999979511,
+    "bytes": 0,
+    "responses": []
+  },
+  {
+    "at_utc": "2026-12-16T08:56:35.264480+00:00",
+    "command": "STATUS",
+    "duration_s": 2.0310000001918525,
+    "bytes": 1335,
+    "responses": [
+      {
+        "type": "BADGE_STATUS",
+        "data": {
+          "character": "elysia",
+          "imu_mode": "shake_only",
+          "orientation_enabled": false,
+          "sd_mounted": true,
+          "standing_idle": false,
+          "clip": "sit",
+          "playing": false,
+          "stage": "idle",
+          "action": "jump",
+          "pending": "",
+          "completed": 12,
+          "late_frames": 2718,
+          "frame_index": 74,
+          "frames": 2735,
+          "touches": 32,
+          "decode_us": 0,
+          "render_us": 14,
+          "peak_render_us": 122868,
+          "heap": 6178251,
+          "min_heap": 6088400,
+          "psram": 6118872,
+          "imu_available": true,
+          "angle": 0.0,
+          "flat": true,
+          "shakes": 0,
+          "dizzy": false
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-16T08:56:37.290609+00:00",
+    "command": "DASH",
+    "duration_s": 2.078999999910593,
+    "bytes": 223,
+    "responses": [
+      {
+        "type": "BADGE_DASHBOARD",
+        "data": {
+          "wifi": true,
+          "time_valid": true,
+          "time": "2026-12-16 16:56:36",
+          "rtc": true,
+          "city": "Shenzhen",
+          "weather_valid": true,
+          "temperature": 17.4,
+          "weather_code": 3,
+          "observed": 1797409800,
+          "weather_failures": 0,
+          "name_glyphs": 4
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-16T08:56:39.381503+00:00",
+    "command": "IMU",
+    "duration_s": 2.030999999959022,
+    "bytes": 308,
+    "responses": [
+      {
+        "type": "BADGE_IMU",
+        "data": {
+          "mode": "shake_only",
+          "gyro_enabled": false,
+          "orientation_enabled": false,
+          "sensor_enable": 1,
+          "available": true,
+          "flat": true,
+          "stable": true,
+          "calibrated": false,
+          "angle": 0,
+          "dx": 0,
+          "dy": 0,
+          "lean": 0,
+          "accel_g": [
+            -0.0078,
+            -0.0183,
+            0.9216
+          ],
+          "gyro_rads": [
+            0,
+            0,
+            0
+          ],
+          "gravity": [
+            -0.0077,
+            -0.0175,
+            0.9208
+          ],
+          "shakes": 0,
+          "errors": 0
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-16T08:56:41.407619+00:00",
+    "command": "SD",
+    "duration_s": 2.077999999979511,
+    "bytes": 525,
+    "responses": [
+      {
+        "type": "BADGE_SD",
+        "data": {
+          "mounted": true,
+          "readable": true,
+          "format_on_failure": false,
+          "total_bytes": 2677604352,
+          "free_bytes": 97042432,
+          "root_entries": 27,
+          "error": "ESP_OK"
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-16T08:56:43.484391+00:00",
+    "command": "VOICE STATUS",
+    "duration_s": 2.094000000040978,
+    "bytes": 95,
+    "responses": [
+      {
+        "type": "BADGE_VOICE",
+        "data": {
+          "state": "CONNECTING",
+          "connected": false,
+          "turn": "",
+          "recv_frames": 0,
+          "recv_bytes": 0
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-16T08:56:45.572600+00:00",
+    "command": "IMU SELFTEST",
+    "duration_s": 2.015000000130385,
+    "bytes": 2150,
+    "responses": [
+      {
+        "type": "BADGE_SELFTEST",
+        "data": {
+          "failures": 0
+        }
+      }
+    ]
+  }
+]

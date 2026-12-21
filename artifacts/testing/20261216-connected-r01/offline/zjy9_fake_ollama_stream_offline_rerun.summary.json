@@ -1,0 +1,19 @@
+﻿{
+    "name":  "zjy9_fake_ollama_stream_offline_rerun",
+    "cwd":  "D:\\xiangmudaima\\zjy9\\server",
+    "executable":  "D:\\xiangmudaima\\venv\\Scripts\\python.exe",
+    "arguments":  [
+                      "tests/test_stream_truncation.py"
+                  ],
+    "env":  {
+                "PYTHONDONTWRITEBYTECODE":  "1",
+                "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy9-temp",
+                "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy9-temp"
+            },
+    "started_utc":  "2026-12-16T09:21:42.8064316Z",
+    "ended_utc":  "2026-12-16T09:21:42.9028065Z",
+    "exit_code":  1,
+    "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy9_fake_ollama_stream_offline_rerun.stdout.txt",
+    "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy9_fake_ollama_stream_offline_rerun.stderr.txt",
+    "wrapper_error":  null
+}

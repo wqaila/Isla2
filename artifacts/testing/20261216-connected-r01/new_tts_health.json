@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "engine": "cosyvoice3",
+  "sample_rate": 24000,
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "torch": "2.8.0+cu128",
+  "load_s": 12.88,
+  "warmup_s": 3.35,
+  "voices": [
+    {
+      "voice_id": "elysia",
+      "is_builtin": false
+    }
+  ],
+  "peak_vram_mb": 3528.0,
+  "diagnostics": {
+    "model_dir": "/home/user/models/Fun-CosyVoice3-0.5B-2512",
+    "text_frontend": "wetext",
+    "voice_count": 1,
+    "hop_len_resets": 2,
+    "ratio_warnings": 0,
+    "precision": "fp32",
+    "peak_vram_mb": 3528.0,
+    "compile_requested": false,
+    "compile_applied": false
+  }
+}

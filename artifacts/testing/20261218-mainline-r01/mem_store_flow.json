@@ -1,0 +1,104 @@
+{
+  "started_at_local": "2026-12-18 13:43:47",
+  "add": {
+    "id": 1,
+    "device_key": "mem03-test-device",
+    "layer": "preference",
+    "content": "用户喜欢猫",
+    "dedupe_key": "preference:cat",
+    "confidence": 0.6,
+    "status": "active",
+    "created_at": 1797572627.6637464,
+    "updated_at": 1797572627.6637464
+  },
+  "update": {
+    "id": 1,
+    "device_key": "mem03-test-device",
+    "layer": "preference",
+    "content": "用户喜欢狗",
+    "dedupe_key": "preference:cat",
+    "confidence": 0.6,
+    "status": "active",
+    "created_at": 1797572627.6637464,
+    "updated_at": 1797572627.677749
+  },
+  "versions_after_update": [
+    {
+      "old": "用户喜欢猫",
+      "new": "用户喜欢狗",
+      "reason": "superseded"
+    }
+  ],
+  "search_dog_after_update": [
+    {
+      "id": 1,
+      "device_key": "mem03-test-device",
+      "layer": "preference",
+      "content": "用户喜欢狗",
+      "dedupe_key": "preference:cat",
+      "confidence": 0.6,
+      "status": "active",
+      "created_at": 1797572627.6637464,
+      "updated_at": 1797572627.677749
+    }
+  ],
+  "delete": true,
+  "search_after_delete": [],
+  "list_after_delete": [],
+  "stats_after_delete": {
+    "total": 1,
+    "active": 0,
+    "by_layer": {},
+    "superseded": 0,
+    "deleted": 1
+  },
+  "versions_after_delete": [
+    {
+      "old": "用户喜欢猫",
+      "new": "用户喜欢狗",
+      "reason": "superseded"
+    }
+  ],
+  "other_device_id": 2,
+  "other_device_search": [
+    {
+      "id": 2,
+      "device_key": "mem03-other-device",
+      "layer": "preference",
+      "content": "用户喜欢狗",
+      "dedupe_key": "preference:cat",
+      "confidence": 0.6,
+      "status": "active",
+      "created_at": 1797572627.7097762,
+      "updated_at": 1797572627.7097762
+    }
+  ],
+  "device_search_isolated": [],
+  "reopen_stats": {
+    "total": 1,
+    "active": 0,
+    "by_layer": {},
+    "superseded": 0,
+    "deleted": 1
+  },
+  "reopen_versions": [
+    {
+      "old": "用户喜欢猫",
+      "new": "用户喜欢狗"
+    }
+  ],
+  "reopen_other_search": [
+    {
+      "id": 2,
+      "device_key": "mem03-other-device",
+      "layer": "preference",
+      "content": "用户喜欢狗",
+      "dedupe_key": "preference:cat",
+      "confidence": 0.6,
+      "status": "active",
+      "created_at": 1797572627.7097762,
+      "updated_at": 1797572627.7097762
+    }
+  ],
+  "finished_at_local": "2026-12-18 13:43:47"
+}

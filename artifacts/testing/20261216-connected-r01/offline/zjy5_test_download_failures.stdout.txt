@@ -1,0 +1,12 @@
+  ✓ test_record_and_load_roundtrip
+  ✓ test_same_url_not_duplicated
+  ✓ test_success_clears_failure
+  ✓ test_missing_file_is_empty_not_error
+  ⚠️ 失败清单读取失败（按空清单继续）：Expecting property name enclosed in double quotes: line 1 column 3 (char 2)
+  ✓ test_corrupt_file_does_not_crash
+  ✓ test_save_is_atomic
+  ✓ test_classify_failure
+  ✓ test_urls_for_retry
+  ✓ test_store_is_readable_json
+
+test_download_failures：通过 9，失败 0

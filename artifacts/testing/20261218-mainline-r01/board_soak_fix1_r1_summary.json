@@ -1,0 +1,35 @@
+{
+  "generated_at": "2026-12-18 13:58:56",
+  "device_id": "ai-pet-badge",
+  "port": "COM7",
+  "rounds": 1,
+  "spoken_rounds": 1,
+  "asr_empty": [],
+  "completed": 0,
+  "close_rate": 0.0,
+  "watchdogs": [],
+  "hanging": [],
+  "late_event_rounds": [],
+  "turn_ms": {
+    "p50": 1161.0,
+    "p95": 1161.0,
+    "max": 1161.0
+  },
+  "audio_s": {
+    "p50": null,
+    "max": null
+  },
+  "failed_rounds": [
+    1
+  ],
+  "thresholds": {
+    "require_close_rate": 0.95,
+    "max_watchdogs": 0,
+    "max_hanging": 0,
+    "min_spoken_ratio": 0.8
+  },
+  "failures": [
+    "收尾率 0.0% < 要求 95%"
+  ],
+  "passed": false
+}

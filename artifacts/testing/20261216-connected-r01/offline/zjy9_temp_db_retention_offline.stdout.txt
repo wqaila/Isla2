@@ -1,0 +1,26 @@
+临时库: D:\xiangmudaima\artifacts\testing\20261216-connected-r01\offline\zjy9-temp\tmpfm9mpe0a\retention_test.db
+（原库路径 D:\xiangmudaima\zjy9\server\data\elysia_server.db 未被触碰）
+
+=== 1. 会话消息裁剪 ===
+  PASS  大会话原有 10 条
+  PASS  小会话原有 1 条
+  PASS  裁剪删除了 6 行  -> 6
+  PASS  大会话保留 4 条  -> 4
+  PASS  保留的是【最近】4 条（消息7-10）  -> ['消息7', '消息8', '消息9', '消息10']
+  PASS  小会话未被误伤
+  PASS  message_count 已重算为 4  -> 4
+
+=== 2. 幂等与早退 ===
+  PASS  再次裁剪无删除
+  PASS  上限为 0 时跳过
+  PASS  上限很大时早退
+
+=== 3. system_logs 裁剪 ===
+  PASS  写入 30 条日志  -> 30
+  PASS  裁剪删除到只剩 10 行（删除 21 行）  -> 21
+  PASS  裁剪后剩 10 行  -> 10
+  PASS  再裁无删除
+
+[清理] 临时库已删除，原库路径已还原
+
+=== 结果: 14 通过 / 0 失败 ===

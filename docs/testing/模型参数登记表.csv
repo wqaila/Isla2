@@ -1,0 +1,21 @@
+model_id,module,candidate_name,source_type,actual_name,revision_or_api_date,weights_sha256,code_commit,runtime_version,device,precision_or_quantization,context_or_chunk,concurrency,cache_state,parameters_path,dataset_sha256,reference_audio_sha256,reference_text_sha256,loaded_verified,evidence_path,notes
+ASR-OFFLINE,离线识别,iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch,源码默认,,,,,,,,,,,,,,,false,,16kHz mono输入
+ASR-STREAM,流式识别,paraformer-zh-streaming,源码默认,,,,,,,,,,,,,,,false,,确认实际FunASRStreamingBackend还是BufferedOfflineBackend
+VAD,VAD,iic/speech_fsmn_vad_zh-cn-16k-common-pytorch,源码默认,,,,,,,,,,,,,,,false,,与网关静音收尾逻辑分开登记
+PUNC,标点恢复,iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch,可选默认,,,,,,,,,,,,,,,false,,记录是否启用
+LLM-CLOUD,主线语言模型,deepseek-flash,示例配置,,,,,,,,,,,,,,,false,,需确认API实际支持别名 记录thinking/stream/max_tokens
+LLM-CLOUD-AB,主线语言模型对照,deepseek-v4-pro,历史基准候选,,,,,,,,,,,,,,,false,,仅在账号实际可用时测试
+TTS-MAIN,语音合成,Fun-CosyVoice3-0.5B-2512,源码与文档,,,,,,,,,,,,,,,false,,确认engine=cosyvoice3而非stub
+TTS-OLD,旧语音引擎,CosyVoice3旧服务50000,条件对照,,,,,,,,,,,,,,,false,,与50001分别记录
+TN,文本前端,wetext,配置候选,,,,,,,,,,,,,,,false,,auto降级与成功加载分别记录
+SPK-EVAL,说话人评测,campplus.onnx,模型配套评测,,,,,,,,,,,,,,,false,,固定预处理与同域阈值 不按余弦分数声称身份概率
+MEM-RULE,记忆提取,显式规则,代码算法,,,,,,,,,,,,,,,false,,不是LLM提取
+MEM-RETRIEVE,记忆检索,BM25+TF-IDF+hash n-gram+RRF,代码算法,,,,,,,,,,,,,,,false,,不是预训练语义embedding
+OCR,语料识别,PaddleOCR,条件专项,,,,,,,,,,,,,,,false,,记录检测识别权重语言与版本
+WHISPER,语料识别,Whisper/faster-whisper large-v3,README候选,,,,,,,,,,,,,,,false,,固定精度beam/VAD与语言
+LORA-BASE,微调基模型,Qwen2.5-7B-Instruct,训练文档,,,,,,,,,,,,,,,false,,核对实际config/tokenizer与权重
+LORA-ADAPTER,微调适配器,elysia LoRA,条件专项,,,,,,,,,,,,,,,false,,记录r/alpha/dropout/seed数据集
+GGUF,本地推理,实际GGUF文件,条件专项,,,,,,,,,,,,,,,false,,从metadata确认architecture与量化 不靠文件名
+OLLAMA,聊天模型,elysia-lora,配置候选,,,,,,,,,,,,,,,false,,检查ollama list及api/ps
+SUMMARY,摘要模型,zjy9运行时summary model,配置候选,,,,,,,,,,,,,,,false,,不把配置名当已安装模型
+MEM-ZJY9,聊天记忆,TF-IDF或ChromaDB,条件专项,,,,,,,,,,,,,,,false,,与zjy13记忆分开登记

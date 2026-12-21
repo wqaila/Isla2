@@ -231,6 +231,12 @@ def test_vite_binds_ipv4_loopback() -> None:
     assert 'host: "127.0.0.1"' in src, "vite 没有绑 127.0.0.1"
 
 
+def test_vite_ignores_atomic_save_temp_directories() -> None:
+    src = _read(VITE)
+    assert '"**/.*.tmpdir"' in src
+    assert '"**/.*.tmpdir/**"' in src
+
+
 def test_vite_proxies_launcher_with_rewrite() -> None:
     """`/launcher/*` 必须代理到启动器，并去掉前缀。
 
@@ -306,6 +312,23 @@ def test_bat_cds_to_own_dir(name: str) -> None:
     """双击时工作目录是文件所在目录，但保险起见仍要 cd 到脚本目录。"""
     text = (SCRIPTS.parent / name).read_bytes().decode("gbk")
     assert "cd /d" in text and "%~dp0" in text, f"{name} 没有 cd /d %~dp0"
+
+
+def test_web_batch_opens_browser() -> None:
+    batch = (SCRIPTS.parent / "一键启动网页.bat").read_bytes().decode("gbk")
+    assert 'start_web.ps1" -OpenBrowser' in batch
+
+
+def test_launcher_scripts_handle_unavailable_default_port() -> None:
+    web = _read(START_WEB)
+    console = _read(SCRIPTS / "start_launcher.ps1")
+    assert "Find-AvailablePort" in web
+    assert '$env:ZJY14_LAUNCHER = "http://127.0.0.1:$LauncherPort"' in web
+    assert "sock.bind" in web
+    assert "Test-LauncherReady $candidate" in web
+    assert "Find-AvailablePort" in console
+    assert "sock.bind" in console
+    assert "Test-LauncherReady $candidate" in console
 
 
 def test_start_web_script_exists() -> None:

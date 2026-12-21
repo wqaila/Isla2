@@ -1,0 +1,83 @@
+14:02:53,563 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:53,564 INFO websockets.server: connection closed
+2026-12-18 14:02:53,732 INFO ws.server: 流式建轮 turn=3（当前状态 idle）
+2026-12-18 14:02:54,692 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:54,692 INFO websockets.server: connection closed
+2026-12-18 14:02:55,427 INFO ws.server: 连接关闭 session=1fcba0e06f62
+2026-12-18 14:02:55,428 INFO ws.server: 资源已释放 session=1fcba0e06f62
+2026-12-18 14:02:55,428 INFO websockets.server: connection closed
+2026-12-18 14:02:55,821 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:55,822 INFO websockets.server: connection closed
+2026-12-18 14:02:56,940 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:56,940 INFO websockets.server: connection closed
+2026-12-18 14:02:58,074 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:58,075 INFO websockets.server: connection closed
+2026-12-18 14:02:59,182 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:02:59,183 INFO websockets.server: connection closed
+2026-12-18 14:03:00,298 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:00,298 INFO websockets.server: connection closed
+2026-12-18 14:03:00,957 INFO websockets.server: connection open
+2026-12-18 14:03:00,957 INFO ws.server: 连接建立 session=815d0929ba6e peer=('192.168.43.252', 55060)
+2026-12-18 14:03:01,433 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:01,433 INFO websockets.server: connection closed
+2026-12-18 14:03:01,462 INFO ws.server: 设备握手 device=ai-pet-badge firmware=1.0 audio_frame=auto streaming=False
+2026-12-18 14:03:02,561 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:02,561 INFO websockets.server: connection closed
+2026-12-18 14:03:03,730 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:03,730 INFO websockets.server: connection closed
+2026-12-18 14:03:04,869 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:04,870 INFO websockets.server: connection closed
+2026-12-18 14:03:06,005 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:06,006 INFO websockets.server: connection closed
+2026-12-18 14:03:07,144 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:07,145 INFO websockets.server: connection closed
+2026-12-18 14:03:08,260 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:08,261 INFO websockets.server: connection closed
+2026-12-18 14:03:09,408 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:09,409 INFO websockets.server: connection closed
+2026-12-18 14:03:10,521 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:10,521 INFO websockets.server: connection closed
+2026-12-18 14:03:11,645 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:11,645 INFO websockets.server: connection closed
+2026-12-18 14:03:12,767 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:12,767 INFO websockets.server: connection closed
+2026-12-18 14:03:13,896 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:13,897 INFO websockets.server: connection closed
+2026-12-18 14:03:15,024 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:15,024 INFO websockets.server: connection closed
+2026-12-18 14:03:38,645 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:03:38,645 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:03:38,646 INFO websockets.server: connection closed
+2026-12-18 14:03:38,646 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:03:38,646 INFO websockets.server: connection closed
+2026-12-18 14:03:38,646 INFO websockets.server: connection closed
+2026-12-18 14:04:38,649 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:04:38,649 INFO websockets.server: connection closed
+2026-12-18 14:04:38,664 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:04:38,665 INFO websockets.server: connection closed
+2026-12-18 14:04:38,665 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:04:38,666 INFO websockets.server: connection closed
+2026-12-18 14:05:38,652 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:05:38,652 INFO websockets.server: connection closed
+2026-12-18 14:05:38,653 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:05:38,653 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:05:38,653 INFO websockets.server: connection closed
+2026-12-18 14:05:38,653 INFO websockets.server: connection closed
+2026-12-18 14:06:38,669 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:06:38,669 INFO websockets.server: connection closed
+2026-12-18 14:06:38,685 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:06:38,686 INFO websockets.server: connection closed
+2026-12-18 14:06:38,686 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:06:38,686 INFO websockets.server: connection closed
+2026-12-18 14:07:38,648 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:07:38,649 INFO websockets.server: connection closed
+2026-12-18 14:07:38,664 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:07:38,664 INFO websockets.server: connection closed
+2026-12-18 14:07:38,680 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:07:38,680 INFO websockets.server: connection closed
+2026-12-18 14:08:38,657 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:08:38,657 INFO websockets.server: connection closed
+2026-12-18 14:08:38,672 INFO websockets.server: connection rejected (400 Bad Request)
+2026-12-18 14:08:38,673 INFO websockets.server: connection closed
+2026-12-18 14:08:38,688 INFO websockets.server: connection rejected (200 OK)
+2026-12-18 14:08:38,689 INFO websockets.server: connection closed

@@ -1,0 +1,8 @@
+﻿{
+    "run_id":  "20261217-startup-r01",
+    "started_at":  "2026-12-17T13:56:07.5187207+08:00",
+    "command":  "start_web.ps1 -NoBrowser",
+    "exit_code":  1,
+    "existing_voice_services_started":  false,
+    "initial_ports_free":  true
+}

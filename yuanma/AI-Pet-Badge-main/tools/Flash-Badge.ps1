@@ -2,7 +2,7 @@ param(
     [string]$Port,
     [switch]$VerifyOnly,
     [ValidateSet('qinglan','elysia','')][string]$ExpectedCharacter = '',
-    [string]$Python = 'C:\Espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe'
+    [string]$Python = 'D:\esp\.espressif\python_env\idf5.5_py3.11_env\Scripts\python.exe'
 )
 $ErrorActionPreference = 'Stop'
 $bundleManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json

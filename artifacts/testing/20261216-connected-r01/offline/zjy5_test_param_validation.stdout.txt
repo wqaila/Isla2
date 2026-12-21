@@ -1,0 +1,16 @@
+  ✓ test_channel_order_map_exposed
+  ✓ test_search_order_map_exposed
+  ✓ test_resolve_channel_order_rejects_unknown
+  ✓ test_resolve_search_order_rejects_unknown
+  ✓ test_order_error_message_is_actionable
+  ✓ test_cli_order_help_matches_channel_values
+  ✓ test_max_rejects_nonpositive
+  ✓ test_max_count_rejects_negative
+  ✓ test_unknown_order_rejected_early
+  ✓ test_batch_branches_return_nonzero_on_failure
+  ✓ test_channel_failure_detected_by_empty_result
+  ✓ test_search_failure_detected_by_empty_result
+  ✓ test_success_still_returns_zero
+  ✓ test_quality_choices_match_downloader_support
+
+test_param_validation：通过 14，失败 0

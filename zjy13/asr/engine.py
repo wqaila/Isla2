@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -119,6 +121,28 @@ def _funasr_version() -> str:
         return getattr(funasr, "__version__", "unknown")
     except Exception:  # noqa: BLE001
         return "not-installed"
+
+
+_SPEECH_PUNCT_RE = re.compile(r"[\s，。！？、,.!?;；:：…~～\"'“”‘’()（）\[\]【】-]+")
+
+
+def sanitize_transcript(text: str) -> str:
+    """过滤 ASR 对纯噪声/纯音产生的退化重复幻觉。
+
+    2026-12-18 实测：1s 白噪声被 FunASR 输出为“对对对对对”/“嗯的好的的好的”，
+    若不拦截会被送入 LLM 生成整段虚假回复并下发 TTS。规则保守地只清除
+    「去标点后 ≥5 字且不同字符 ≤3 个，或单字符占比 ≥60%」的退化文本；
+    正常中文句子不受影响。
+    """
+    stripped = (text or "").strip()
+    if not stripped:
+        return ""
+    compact = _SPEECH_PUNCT_RE.sub("", stripped)
+    if len(compact) >= 5:
+        counts = Counter(compact)
+        if len(counts) <= 3 or counts.most_common(1)[0][1] / len(compact) >= 0.6:
+            return ""
+    return stripped
 
 
 def check_device(*, require_gpu: bool = True) -> DeviceInfo:
@@ -389,6 +413,7 @@ class ASREngine:
                 text = str(first.get("text", "")).strip()
             elif isinstance(first, str):
                 text = first.strip()
+        text = sanitize_transcript(text)
 
         total_ms = (time.perf_counter() - started) * 1000
         rtf = (infer_ms / 1000) / duration if duration > 0 else 0.0

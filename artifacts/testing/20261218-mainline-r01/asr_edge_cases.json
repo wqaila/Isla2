@@ -1,0 +1,78 @@
+{
+  "started_at_local": "2026-12-18 15:03:59",
+  "invalid_cases": {
+    "empty_0s": {
+      "bytes": 44,
+      "error": "ASRError: 音频过短（0.000s < 0.2s），拒绝识别: D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\asr_edge_wavs\\empty_0s.wav"
+    },
+    "short_0.1s": {
+      "bytes": 3244,
+      "error": "ASRError: 音频过短（0.100s < 0.2s），拒绝识别: D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\asr_edge_wavs\\short_0.1s.wav"
+    },
+    "silence_1s": {
+      "bytes": 32044,
+      "error": "ASRError: 音频几乎静音（峰值 0.000000），可能是空录音: D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\asr_edge_wavs\\silence_1s.wav"
+    },
+    "noise_1s": {
+      "bytes": 32044,
+      "text": "",
+      "audio_duration_s": 1.0,
+      "infer_ms": 73.9,
+      "rtf": 0.0739
+    },
+    "tone_440_1s": {
+      "bytes": 32044,
+      "text": "",
+      "audio_duration_s": 1.0,
+      "infer_ms": 54.9,
+      "rtf": 0.0549
+    },
+    "corrupt": {
+      "bytes": 30,
+      "error": "EOFError: "
+    }
+  },
+  "duration_cases": {
+    "1": {
+      "text": "欢者回来回一了",
+      "audio_duration_s": 1.0,
+      "infer_ms": 44.7,
+      "total_ms": 47.5,
+      "rtf": 0.0447,
+      "wall_ms": 47.7
+    },
+    "5": {
+      "text": "欢迎大家来体验达摩院推出的语音识别模型",
+      "audio_duration_s": 5.0,
+      "infer_ms": 61.6,
+      "total_ms": 65.1,
+      "rtf": 0.0123,
+      "wall_ms": 65.4
+    },
+    "15": {
+      "text": "欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语",
+      "audio_duration_s": 15.0,
+      "infer_ms": 61.9,
+      "total_ms": 66.6,
+      "rtf": 0.0041,
+      "wall_ms": 66.9
+    },
+    "30": {
+      "text": "欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验",
+      "audio_duration_s": 30.0,
+      "infer_ms": 66.3,
+      "total_ms": 72.6,
+      "rtf": 0.0022,
+      "wall_ms": 72.9
+    },
+    "60": {
+      "text": "欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别模型欢迎大家来体验达摩院推出的语音识别",
+      "audio_duration_s": 60.0,
+      "infer_ms": 104.0,
+      "total_ms": 107.6,
+      "rtf": 0.0017,
+      "wall_ms": 108.0
+    }
+  },
+  "finished_at_local": "2026-12-18 15:03:59"
+}

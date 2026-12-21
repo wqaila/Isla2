@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "engine": "cosyvoice3",
+  "model": "Fun-CosyVoice3-0.5B-2512",
+  "sample_rate": 24000,
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "arch_match": true,
+  "torch": "2.8.0+cu128",
+  "load_s": 9.39,
+  "warmup_s": 3.82,
+  "prompt_cached": true,
+  "voice_id": "elysia",
+  "voices": [
+    {
+      "voice_id": "elysia",
+      "ref_wav": "/mnt/d/xiangmudaima/zjy13/server/characters/voices/elysia/ref_elysia.wav",
+      "is_builtin": false
+    }
+  ]
+}

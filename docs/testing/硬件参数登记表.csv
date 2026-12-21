@@ -1,0 +1,31 @@
+hardware_id,category,item,declared_or_inventory_value,source_type,actual_model,revision_or_version,configured_value,measured_value,unit,measurement_method,instrument_accuracy,device_id,evidence_path,status,notes
+HOST-CPU,主机,CPU,Intel Core Ultra 7 265K 20核20线程,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,WMI MaxClockSpeed=3900MHz不代表持续频率
+HOST-RAM,主机,内存,2x16GiB 配置速率5600,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,补充WSL内存与swap上限
+HOST-GPU,主机,GPU,NVIDIA GeForce RTX 5070 12227MiB,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,驱动610.62 功率限制250W不是实测功耗
+HOST-OS,主机,操作系统,Windows 11 10.0.26100 64位,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,
+HOST-WSL,主机,WSL,Ubuntu-24.04发行版,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,补充WSL内核/vCPU/内存/文件系统
+HOST-SSD,主机,磁盘,HP SSD FX900 M.2 2TB NVMe,2026-12-16只读盘点,,,,,,,,,,NOT_RUN,记录模型数据库和日志实际路径
+HOST-NET,主机,网卡与AP,,待确认,,,,,,,,,,NOT_RUN,型号驱动信道加密带宽互联网出口
+BOARD-01,徽章,主板,Waveshare ESP32-S3-Touch-LCD-1.85B,仓库板级定义,,,,,,,,,,NOT_RUN,确认实物PCB修订与改线
+BOARD-MCU,徽章,MCU,ESP32-S3R8 双核LX7 规格最高240MHz,仓库板级定义,,,,,,,,,,NOT_RUN,读实际芯片修订和频率
+BOARD-SRAM,徽章,内部RAM,芯片规格512KiB,硬件规格,,,,,,,,,,NOT_RUN,记录内部/DMA可用堆最大连续块与栈水位
+BOARD-PSRAM,徽章,PSRAM,8MiB Octal 配置80MHz,代码与历史检查,,,,,,,,,,NOT_RUN,
+BOARD-FLASH,徽章,Flash,16MiB 配置DIO/80MHz,代码与历史检查,,,,,,,,,,NOT_RUN,核对Flash ID分区表和镜像哈希
+BOARD-LCD,徽章,显示,ST77916 1.85英寸360x360 QSPI RGB565,代码与板级定义,,,,,,,,,,NOT_RUN,
+BOARD-TOUCH,徽章,触摸,CST816S 7位地址0x15,代码与板级定义,,,,,,,,,,NOT_RUN,
+BOARD-ADC,徽章,音频输入,ES7210 7位地址0x40,代码与板级定义,,,,,,,,,,NOT_RUN,主固件2ch与精简固件4ch分开登记
+BOARD-MIC,徽章,麦克风,板载双麦 实际型号待确认,代码与板级定义,,,,,,,,,,NOT_RUN,增益布局底噪削波距离角度
+BOARD-DAC,徽章,音频输出,ES8311 7位地址0x18,代码与板级定义,,,,,,,,,,NOT_RUN,核对24kHz mono播放和I2S时钟
+BOARD-SPK,徽章,功放与扬声器,,待实物确认,,,,,,,,,,NOT_RUN,型号阻抗额定功率声压失真
+BOARD-IMU,徽章,IMU,QMI8658 0x6B 当前加速度±8g/125Hz,代码配置,,,,,,,,,,NOT_RUN,陀螺仪按是否启用另测
+BOARD-FUEL,徽章,电量计,BQ27220 0x55,板级定义,,,,,,,,,,NOT_RUN,
+BOARD-RTC,徽章,RTC,PCF85063系列 0x51,板级定义,,,,,,,,,,NOT_RUN,器件后缀与供电保持方式待确认
+BOARD-SD,徽章,MicroSD,SDMMC 4-bit,板级定义,,,,,,,,,,NOT_RUN,卡型号容量格式未装卡时注明
+BOARD-WIFI,徽章,Wi-Fi,2.4GHz 802.11b/g/n,板级规格,,,,,,,,,,NOT_RUN,
+BOARD-BLE,徽章,BLE,芯片支持Bluetooth LE,芯片规格,,,,,,,,,,NOT_RUN,当前主线不代表已实现BLE通信
+BOARD-USB,徽章,USB与串口,Type-C原生USB及UART0,板级定义,,,,,,,,,,NOT_RUN,实际COM口在接入后确认
+BOARD-PWR,徽章,电源与充电,,待实物确认,,,,,,,,,,NOT_RUN,输入规格充电芯片限流保护极性
+BOARD-BAT,徽章,电池,,待实物确认,,,,,,,,,,NOT_RUN,型号Wh/mAh额定电压实装状态
+BOARD-CASE,徽章,外壳与固定件,,待实物确认,,,,,,,,,,NOT_RUN,重量尺寸声孔佩戴温度
+CLIENT-ANDROID,客户端,Android手机,,条件专项,,,,,,,,,,NOT_RUN,型号SoC/RAM/OS/应用版本
+CLIENT-RPI,客户端,树莓派,,条件专项,,,,,,,,,,NOT_RUN,型号RAM/OS/音频接口

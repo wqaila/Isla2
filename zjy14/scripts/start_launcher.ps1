@@ -25,6 +25,50 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $launcher = Join-Path $root "launcher\server.py"
 
+function Test-PortListening([int]$port) {
+    if ($port -le 0) { return $false }
+    try {
+        $lines = netstat -ano -p TCP 2>$null
+        foreach ($line in $lines) {
+            if ($line -match "[:.]$port\s+\S+\s+LISTENING") { return $true }
+        }
+    } catch { }
+    return $false
+}
+
+function Test-PortAvailable([int]$port) {
+    $probeScript = 'import socket, sys; sock = socket.socket(); sock.bind((socket.inet_ntoa(bytes((127,0,0,1))), int(sys.argv[1]))); sock.close()'
+    try {
+        $null = & $python -c $probeScript $port 2>$null
+        $probeExitCode = $LASTEXITCODE
+        return ($probeExitCode -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Test-LauncherReady([int]$port) {
+    try {
+        $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/status" `
+            -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
+        return $r.StatusCode -eq 200
+    } catch {
+        return $false
+    }
+}
+
+function Find-AvailablePort([int]$startingPort) {
+    $lastPort = [Math]::Min(65535, $startingPort + 99)
+    for ($candidate = $startingPort; $candidate -le $lastPort; $candidate++) {
+        if (Test-PortListening $candidate) {
+            if (Test-LauncherReady $candidate) { return $candidate }
+        } elseif (Test-PortAvailable $candidate) {
+            return $candidate
+        }
+    }
+    return 0
+}
+
 if (-not (Test-Path $launcher)) {
     Write-Host "[错误] 找不到启动器：$launcher" -ForegroundColor Red
     exit 1
@@ -49,6 +93,36 @@ if (-not $python) {
 if (-not $python) {
     Write-Host "[错误] 找不到 Python（需要 3.10+）" -ForegroundColor Red
     exit 1
+}
+
+$reuseLauncher = $false
+if (Test-PortListening $Port) {
+    $reuseLauncher = Test-LauncherReady $Port
+}
+if ($reuseLauncher) {
+    Write-Host "控制台已在运行：http://127.0.0.1:$Port/" -ForegroundColor Green
+    if ($OpenBrowser) { Start-Process "http://127.0.0.1:$Port/" | Out-Null }
+    exit 0
+}
+if (-not (Test-PortAvailable $Port) -or (Test-PortListening $Port)) {
+    $requestedPort = $Port
+    $Port = Find-AvailablePort ($Port + 1)
+    if ($Port -le 0) {
+        Write-Host "[错误] 控制台端口 $requestedPort 不可用，且后续 100 个端口均无法绑定" -ForegroundColor Red
+        exit 1
+    }
+    $reuseLauncher = Test-LauncherReady $Port
+    if ($reuseLauncher) {
+        Write-Host "[提示] 端口 $requestedPort 不可用，复用现有控制台 $Port" -ForegroundColor Yellow
+    } else {
+        Write-Host "[提示] 端口 $requestedPort 不可用，改用 $Port" -ForegroundColor Yellow
+    }
+}
+
+if ($reuseLauncher) {
+    Write-Host "控制台已在运行：http://127.0.0.1:$Port/" -ForegroundColor Green
+    if ($OpenBrowser) { Start-Process "http://127.0.0.1:$Port/" | Out-Null }
+    exit 0
 }
 
 Write-Host "==============================================" -ForegroundColor Cyan

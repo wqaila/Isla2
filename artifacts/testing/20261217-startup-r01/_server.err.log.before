@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "D:\xiangmudaima\zjy14\launcher\server.py", line 363, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "D:\xiangmudaima\zjy14\launcher\server.py", line 337, in main
+    httpd = create_server(args.host, args.port, orch, engine=args.engine)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\xiangmudaima\zjy14\launcher\server.py", line 310, in create_server
+    httpd = ThreadingHTTPServer((host, port), handler)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 456, in __init__
+    self.server_bind()
+  File "C:\Users\user\AppData\Local\Programs\Python\Python311\Lib\http\server.py", line 136, in server_bind
+    socketserver.TCPServer.server_bind(self)
+  File "C:\Users\user\AppData\Local\Programs\Python\Python311\Lib\socketserver.py", line 472, in server_bind
+    self.socket.bind(self.server_address)
+PermissionError: [WinError 10013] 以一种访问权限不允许的方式做了一个访问套接字的尝试。

@@ -1,0 +1,58 @@
+{
+  "started_at_local": "2026-12-18 12:58:08",
+  "databases": {
+    "dialogue": {
+      "source": "D:\\xiangmudaima\\zjy13\\logs\\dialogue.db",
+      "exists": true,
+      "backup_path": "D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\backup_dialogue.db",
+      "backup_bytes": 20480,
+      "source_integrity": "ok",
+      "tables": [
+        "dialogue_history"
+      ],
+      "row_counts": {
+        "dialogue_history": 2
+      },
+      "backup_integrity": "ok",
+      "backup_tables": [
+        "dialogue_history"
+      ],
+      "backup_row_counts": {
+        "dialogue_history": 2
+      }
+    },
+    "memory": {
+      "source": "D:\\xiangmudaima\\zjy13\\logs\\memory.db",
+      "exists": true,
+      "backup_path": "D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\backup_memory.db",
+      "backup_bytes": 32768,
+      "source_integrity": "ok",
+      "tables": [
+        "llm_usage",
+        "memories",
+        "memory_versions",
+        "sqlite_sequence"
+      ],
+      "row_counts": {
+        "llm_usage": 8,
+        "memories": 3,
+        "memory_versions": 0,
+        "sqlite_sequence": 2
+      },
+      "backup_integrity": "ok",
+      "backup_tables": [
+        "llm_usage",
+        "memories",
+        "memory_versions",
+        "sqlite_sequence"
+      ],
+      "backup_row_counts": {
+        "llm_usage": 8,
+        "memories": 3,
+        "memory_versions": 0,
+        "sqlite_sequence": 2
+      }
+    }
+  },
+  "finished_at_local": "2026-12-18 12:58:08"
+}

@@ -2260,6 +2260,9 @@ class DialogueServer:
                     await self._finish_turn(client, reason="asr_failed")
                     return
 
+        from asr.engine import sanitize_transcript
+
+        text = sanitize_transcript(text)
         if not text.strip():
             await self.send_error(client, ErrorCode.ASR_EMPTY, "未识别到有效语音")
             await self._finish_turn(client, reason="asr_empty")

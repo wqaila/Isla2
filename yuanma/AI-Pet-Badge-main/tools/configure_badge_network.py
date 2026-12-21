@@ -28,8 +28,8 @@ def c_string(value: str) -> str:
     return f'"{out}"'
 
 
-# 可选宏的默认值（与热点网关一致）。可在 .env.wifi 里覆盖。
-DEFAULT_VOICE_HOST = '192.168.137.1'
+# 可选宏的默认值（2026-12-18 当前联调地址）。可在 .env.wifi 里覆盖。
+DEFAULT_VOICE_HOST = '192.168.43.164'
 DEFAULT_VOICE_PORT = '8765'
 DEFAULT_DNS_MAIN = '223.5.5.5'
 DEFAULT_DNS_BACKUP = '8.8.8.8'

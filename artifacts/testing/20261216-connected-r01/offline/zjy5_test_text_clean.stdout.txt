@@ -1,0 +1,12 @@
+  ✓ test_normalize
+  ✓ test_split_and_check
+  ✓ test_clean_and_dedup
+  ✓ test_jsonl_roundtrip
+语气打标：已评 2 句、未评 0 句，剔除低于 3 分的 1 句（保留 1/2）
+  ⚠️ 连不上本地 Ollama（http://127.0.0.1:11434）：connection refused
+  → 已跳过语气打标（数据一行都没丢）
+  ⚠️ 没在 Ollama 里看到 qwen3.5:9b-gguf，现有：qwen3:8b
+语气打标：已评 0 句、未评 1 句，剔除低于 3 分的 0 句（保留 1/1）
+  ✓ test_speaker_filter
+
+test_text_clean：通过 5，失败 0

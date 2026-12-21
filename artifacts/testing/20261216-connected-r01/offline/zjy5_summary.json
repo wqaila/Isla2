@@ -1,0 +1,140 @@
+﻿{
+    "batch":  "20261216-connected-r01",
+    "scope":  "zjy5 fake/offline unit tests, credentials-related tests excluded",
+    "updated_utc":  "2026-12-16T09:27:31.2440082Z",
+    "commands":  [
+                     {
+                         "name":  "test_text_clean",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_text_clean.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:03.7865047Z",
+                         "ended_utc":  "2026-12-16T09:27:04.8856787Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_text_clean.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_text_clean.stderr.txt"
+                     },
+                     {
+                         "name":  "test_term_fix",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_term_fix.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:04.9128601Z",
+                         "ended_utc":  "2026-12-16T09:27:05.9359270Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_term_fix.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_term_fix.stderr.txt"
+                     },
+                     {
+                         "name":  "test_param_validation",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_param_validation.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:05.9381037Z",
+                         "ended_utc":  "2026-12-16T09:27:06.9645047Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_param_validation.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_param_validation.stderr.txt"
+                     },
+                     {
+                         "name":  "test_download_failures",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_download_failures.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:06.9664978Z",
+                         "ended_utc":  "2026-12-16T09:27:07.9970758Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_download_failures.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_download_failures.stderr.txt"
+                     },
+                     {
+                         "name":  "test_harvest",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_harvest.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:07.9993059Z",
+                         "ended_utc":  "2026-12-16T09:27:09.0206732Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_harvest.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_harvest.stderr.txt"
+                     },
+                     {
+                         "name":  "test_cli_defaults",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_cli_defaults.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:09.0226683Z",
+                         "ended_utc":  "2026-12-16T09:27:10.0589128Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_cli_defaults.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_cli_defaults.stderr.txt"
+                     },
+                     {
+                         "name":  "test_merge_and_srt",
+                         "cwd":  "D:\\xiangmudaima\\zjy5",
+                         "executable":  "D:\\xiangmudaima\\zjy5\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "tests/test_merge_and_srt.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5-temp",
+                                     "PYTHONUTF8":  "1"
+                                 },
+                         "started_utc":  "2026-12-16T09:27:10.0604297Z",
+                         "ended_utc":  "2026-12-16T09:27:31.2440082Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_merge_and_srt.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy5_test_merge_and_srt.stderr.txt"
+                     }
+                 ]
+}

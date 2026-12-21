@@ -1,0 +1,42 @@
+[
+  {
+    "index": 1,
+    "entered": true,
+    "reason": "playback_done",
+    "turn_ms": 15632.7,
+    "asr_text": "嗯",
+    "playback_ms": 8654.7
+  },
+  {
+    "index": 2,
+    "entered": true,
+    "reason": "playback_done",
+    "turn_ms": 21516.7,
+    "asr_text": "hello",
+    "playback_ms": 13522.8
+  },
+  {
+    "index": 3,
+    "entered": true,
+    "reason": "playback_done",
+    "turn_ms": 21429.1,
+    "asr_text": "对有一十的十的十的是的是的二的证据",
+    "playback_ms": 13396.0
+  },
+  {
+    "index": 4,
+    "entered": true,
+    "reason": "playback_done",
+    "turn_ms": 19156.7,
+    "asr_text": "g零一零三三三三三零三零三",
+    "playback_ms": 11447.4
+  },
+  {
+    "index": 5,
+    "entered": true,
+    "reason": "asr_empty",
+    "turn_ms": 3707.6,
+    "asr_text": "",
+    "playback_ms": null
+  }
+]

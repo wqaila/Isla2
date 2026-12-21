@@ -1,0 +1,130 @@
+{
+  "ok": true,
+  "version": "0.1.0",
+  "uptime_s": 127.7,
+  "engine": {
+    "kind": "cosyvoice3",
+    "ready": true,
+    "sample_rate": 24000,
+    "device": "cuda",
+    "gpu": "NVIDIA GeForce RTX 5070",
+    "torch": "2.8.0+cu128",
+    "voices": [
+      "elysia"
+    ]
+  },
+  "config": {
+    "engine": "cosyvoice3",
+    "device": "cuda",
+    "precision": "fp32",
+    "max_concurrent_requests": 1,
+    "max_queue_size": 8,
+    "queue_timeout_s": 60.0,
+    "request_timeout_s": 120.0,
+    "stream_enabled": true,
+    "stream_char_threshold": 15,
+    "speaker_cache_enabled": true,
+    "speaker_cache_max_items": 8,
+    "memory_safety_margin_mb": 1024,
+    "token_hop_len_reset": true,
+    "text_frontend": "wetext",
+    "default_voice_id": "elysia",
+    "min_text_ratio": 0.5,
+    "model_dir": "(默认)",
+    "host": "127.0.0.1",
+    "port": 50001,
+    "auth_token_set": false,
+    "is_loopback": true
+  },
+  "scheduler": {
+    "enabled": true,
+    "max_concurrent": 1,
+    "max_queue": 8,
+    "active": 0,
+    "queued": 0,
+    "total_served": 0,
+    "total_rejected": 0,
+    "total_timeout": 0,
+    "total_cancelled": 0,
+    "median_wait_ms": 0.0,
+    "waited_count": 0,
+    "median_wait_queued_ms": 0.0,
+    "max_wait_ms": 0.0,
+    "median_run_ms": 0.0
+  },
+  "cleanup": {
+    "enabled": true,
+    "retain_days": 30,
+    "log_retain_days": 14,
+    "interval_h": 24.0,
+    "runs": 1,
+    "last_run": {
+      "triggered_by": "scheduled",
+      "retain_days": 30,
+      "log_retain_days": 14,
+      "cutoff": "2026-11-16T09:36:47+00:00",
+      "removed_records": 0,
+      "removed_log_files": [],
+      "elapsed_ms": 16.3,
+      "at": "2026-12-16T09:36:47+00:00"
+    },
+    "thread_alive": true
+  },
+  "bridge": {
+    "protocol_version": 1,
+    "binary_magic": "0xA5",
+    "binary_header_size": 12,
+    "frame_bytes": 4096,
+    "frame_ms": 85,
+    "sample_rate": 24000,
+    "first_burst_ms": 300,
+    "firmware_ring_ms": 8000,
+    "http_stream_path": "/synthesize_stream",
+    "http_stream_format": "4-byte BE length prefix + PCM16LE, len=0 表示结束",
+    "sources": {
+      "binary_frame": "zjy13/server/protocol/messages.py",
+      "frame_bytes": "zjy13/server/ws/server.py:1085",
+      "first_burst": "zjy13/server/ws/server.py:1100",
+      "ring_buffer": "zjy13/firmware/main/app_config.h:103",
+      "stream_format": "zjy13/scripts/tts_server_wsl.py"
+    }
+  },
+  "config_sources": {
+    "config_path": "/mnt/d/xiangmudaima/zjy14/configs/gpu.yaml",
+    "config_exists": true,
+    "env_overrides": [
+      "ZJY14_DATA_DIR",
+      "ZJY14_ENGINE",
+      "ZJY14_PORT",
+      "ZJY14_TEXT_FRONTEND"
+    ],
+    "consumed_field_count": 24
+  },
+  "paths": {
+    "project_root": "/mnt/d/xiangmudaima/zjy14",
+    "data_dir": "/mnt/d/xiangmudaima/artifacts/testing/20261216-connected-r01/tts_data",
+    "db_path": "/mnt/d/xiangmudaima/artifacts/testing/20261216-connected-r01/tts_data/custom_voice.db",
+    "log_dir": "/mnt/d/xiangmudaima/artifacts/testing/20261216-connected-r01/tts_data/logs",
+    "audio_output_dir": "/mnt/d/xiangmudaima/artifacts/testing/20261216-connected-r01/tts_data/audio",
+    "reference_audio_dir": "/mnt/d/xiangmudaima/zjy13/server/characters/voices",
+    "model_dir": "/home/user/models/Fun-CosyVoice3-0.5B-2512"
+  },
+  "db": {
+    "tables": [
+      "characters",
+      "cleanup_logs",
+      "metrics",
+      "reference_audio",
+      "schema_version",
+      "speakers",
+      "synthesis_fts",
+      "synthesis_fts_config",
+      "synthesis_fts_data",
+      "synthesis_fts_docsize",
+      "synthesis_fts_idx",
+      "synthesis_logs"
+    ],
+    "journal_mode": "wal",
+    "foreign_keys": true
+  }
+}

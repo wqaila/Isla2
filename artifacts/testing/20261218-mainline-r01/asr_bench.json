@@ -1,0 +1,986 @@
+{
+  "started_at_local": "2026-12-18 12:47:01",
+  "sample": "D:\\xiangmudaima\\zjy13\\tests\\audio\\asr_example.wav",
+  "sample_sha256_hint": "see collect_baseline.py / asr_weights_sha256.json",
+  "cold_loads": [
+    {
+      "index": 1,
+      "load_ms": 1710.07,
+      "warmup_ms": 493.38,
+      "wall_ms": 2204.48,
+      "arch_match": true,
+      "using_gpu": true
+    },
+    {
+      "index": 2,
+      "load_ms": 1587.0,
+      "warmup_ms": 48.74,
+      "wall_ms": 1637.02,
+      "arch_match": true,
+      "using_gpu": true
+    },
+    {
+      "index": 3,
+      "load_ms": 1700.49,
+      "warmup_ms": 67.75,
+      "wall_ms": 1769.28,
+      "arch_match": true,
+      "using_gpu": true
+    },
+    {
+      "index": 4,
+      "load_ms": 1800.17,
+      "warmup_ms": 46.3,
+      "wall_ms": 1848.57,
+      "arch_match": true,
+      "using_gpu": true
+    },
+    {
+      "index": 5,
+      "load_ms": 1817.56,
+      "warmup_ms": 88.74,
+      "wall_ms": 1907.49,
+      "arch_match": true,
+      "using_gpu": true
+    }
+  ],
+  "steady": {
+    "requests": 100,
+    "texts": [
+      "欢迎大家来体验达摩院推出的语音识别模型"
+    ],
+    "empty_count": 0,
+    "infer_ms": {
+      "n": 100,
+      "mean": 59.24,
+      "p50": 57.2,
+      "p95": 66.98,
+      "max": 112.62,
+      "min": 48.26
+    },
+    "total_ms": {
+      "n": 100,
+      "mean": 64.89,
+      "p50": 62.5,
+      "p95": 79.13,
+      "max": 117.93,
+      "min": 52.68
+    },
+    "rtf": {
+      "n": 100,
+      "mean": 0.01,
+      "p50": 0.01,
+      "p95": 0.01,
+      "max": 0.02,
+      "min": 0.01
+    },
+    "first_10": [
+      {
+        "index": 1,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 112.62,
+        "total_ms": 117.93,
+        "rtf": 0.0203
+      },
+      {
+        "index": 2,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.21,
+        "total_ms": 58.84,
+        "rtf": 0.00977
+      },
+      {
+        "index": 3,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 99.03,
+        "total_ms": 104.07,
+        "rtf": 0.01785
+      },
+      {
+        "index": 4,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.61,
+        "total_ms": 61.18,
+        "rtf": 0.01021
+      },
+      {
+        "index": 5,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 59.15,
+        "total_ms": 64.12,
+        "rtf": 0.01066
+      },
+      {
+        "index": 6,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.9,
+        "total_ms": 61.68,
+        "rtf": 0.01026
+      },
+      {
+        "index": 7,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.2,
+        "total_ms": 64.33,
+        "rtf": 0.01031
+      },
+      {
+        "index": 8,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.66,
+        "total_ms": 61.87,
+        "rtf": 0.01021
+      },
+      {
+        "index": 9,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.68,
+        "total_ms": 60.58,
+        "rtf": 0.01004
+      },
+      {
+        "index": 10,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.9,
+        "total_ms": 61.27,
+        "rtf": 0.01008
+      }
+    ],
+    "all_rows": [
+      {
+        "index": 1,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 112.62,
+        "total_ms": 117.93,
+        "rtf": 0.0203
+      },
+      {
+        "index": 2,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.21,
+        "total_ms": 58.84,
+        "rtf": 0.00977
+      },
+      {
+        "index": 3,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 99.03,
+        "total_ms": 104.07,
+        "rtf": 0.01785
+      },
+      {
+        "index": 4,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.61,
+        "total_ms": 61.18,
+        "rtf": 0.01021
+      },
+      {
+        "index": 5,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 59.15,
+        "total_ms": 64.12,
+        "rtf": 0.01066
+      },
+      {
+        "index": 6,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.9,
+        "total_ms": 61.68,
+        "rtf": 0.01026
+      },
+      {
+        "index": 7,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.2,
+        "total_ms": 64.33,
+        "rtf": 0.01031
+      },
+      {
+        "index": 8,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.66,
+        "total_ms": 61.87,
+        "rtf": 0.01021
+      },
+      {
+        "index": 9,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.68,
+        "total_ms": 60.58,
+        "rtf": 0.01004
+      },
+      {
+        "index": 10,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.9,
+        "total_ms": 61.27,
+        "rtf": 0.01008
+      },
+      {
+        "index": 11,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.69,
+        "total_ms": 59.69,
+        "rtf": 0.00986
+      },
+      {
+        "index": 12,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.87,
+        "total_ms": 65.63,
+        "rtf": 0.01097
+      },
+      {
+        "index": 13,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 61.69,
+        "total_ms": 66.52,
+        "rtf": 0.01112
+      },
+      {
+        "index": 14,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.55,
+        "total_ms": 59.18,
+        "rtf": 0.00983
+      },
+      {
+        "index": 15,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.39,
+        "total_ms": 59.01,
+        "rtf": 0.00981
+      },
+      {
+        "index": 16,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.91,
+        "total_ms": 60.07,
+        "rtf": 0.0099
+      },
+      {
+        "index": 17,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 53.31,
+        "total_ms": 58.23,
+        "rtf": 0.00961
+      },
+      {
+        "index": 18,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.51,
+        "total_ms": 61.13,
+        "rtf": 0.01019
+      },
+      {
+        "index": 19,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.19,
+        "total_ms": 64.98,
+        "rtf": 0.01085
+      },
+      {
+        "index": 20,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 58.84,
+        "total_ms": 63.16,
+        "rtf": 0.01061
+      },
+      {
+        "index": 21,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 58.19,
+        "total_ms": 63.89,
+        "rtf": 0.01049
+      },
+      {
+        "index": 22,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 53.96,
+        "total_ms": 58.67,
+        "rtf": 0.00973
+      },
+      {
+        "index": 23,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.85,
+        "total_ms": 68.83,
+        "rtf": 0.01151
+      },
+      {
+        "index": 24,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.02,
+        "total_ms": 60.05,
+        "rtf": 0.00974
+      },
+      {
+        "index": 25,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.73,
+        "total_ms": 62.96,
+        "rtf": 0.01041
+      },
+      {
+        "index": 26,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.32,
+        "total_ms": 67.99,
+        "rtf": 0.01142
+      },
+      {
+        "index": 27,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.11,
+        "total_ms": 60.26,
+        "rtf": 0.00993
+      },
+      {
+        "index": 28,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.06,
+        "total_ms": 60.99,
+        "rtf": 0.01011
+      },
+      {
+        "index": 29,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.02,
+        "total_ms": 62.4,
+        "rtf": 0.01028
+      },
+      {
+        "index": 30,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.46,
+        "total_ms": 61.11,
+        "rtf": 0.00982
+      },
+      {
+        "index": 31,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.65,
+        "total_ms": 61.23,
+        "rtf": 0.01003
+      },
+      {
+        "index": 32,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.58,
+        "total_ms": 61.39,
+        "rtf": 0.0102
+      },
+      {
+        "index": 33,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.55,
+        "total_ms": 59.95,
+        "rtf": 0.00984
+      },
+      {
+        "index": 34,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 58.74,
+        "total_ms": 73.18,
+        "rtf": 0.01059
+      },
+      {
+        "index": 35,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 53.22,
+        "total_ms": 57.47,
+        "rtf": 0.00959
+      },
+      {
+        "index": 36,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 59.48,
+        "total_ms": 64.84,
+        "rtf": 0.01072
+      },
+      {
+        "index": 37,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.36,
+        "total_ms": 89.28,
+        "rtf": 0.00998
+      },
+      {
+        "index": 38,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.22,
+        "total_ms": 58.99,
+        "rtf": 0.00978
+      },
+      {
+        "index": 39,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.42,
+        "total_ms": 59.32,
+        "rtf": 0.00981
+      },
+      {
+        "index": 40,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.46,
+        "total_ms": 67.89,
+        "rtf": 0.01144
+      },
+      {
+        "index": 41,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.19,
+        "total_ms": 61.51,
+        "rtf": 0.01013
+      },
+      {
+        "index": 42,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 62.2,
+        "total_ms": 66.94,
+        "rtf": 0.01121
+      },
+      {
+        "index": 43,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.26,
+        "total_ms": 62.22,
+        "rtf": 0.01032
+      },
+      {
+        "index": 44,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.61,
+        "total_ms": 62.15,
+        "rtf": 0.01039
+      },
+      {
+        "index": 45,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.77,
+        "total_ms": 62.5,
+        "rtf": 0.01041
+      },
+      {
+        "index": 46,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 66.98,
+        "total_ms": 71.67,
+        "rtf": 0.01208
+      },
+      {
+        "index": 47,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.95,
+        "total_ms": 59.91,
+        "rtf": 0.00991
+      },
+      {
+        "index": 48,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 62.45,
+        "total_ms": 67.58,
+        "rtf": 0.01126
+      },
+      {
+        "index": 49,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 59.16,
+        "total_ms": 64.81,
+        "rtf": 0.01067
+      },
+      {
+        "index": 50,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 62.29,
+        "total_ms": 67.13,
+        "rtf": 0.01123
+      },
+      {
+        "index": 51,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 58.23,
+        "total_ms": 63.99,
+        "rtf": 0.0105
+      },
+      {
+        "index": 52,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.58,
+        "total_ms": 70.81,
+        "rtf": 0.0102
+      },
+      {
+        "index": 53,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 58.92,
+        "total_ms": 82.13,
+        "rtf": 0.01062
+      },
+      {
+        "index": 54,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.68,
+        "total_ms": 62.2,
+        "rtf": 0.0104
+      },
+      {
+        "index": 55,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.47,
+        "total_ms": 60.37,
+        "rtf": 0.01
+      },
+      {
+        "index": 56,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 64.38,
+        "total_ms": 68.79,
+        "rtf": 0.01161
+      },
+      {
+        "index": 57,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.76,
+        "total_ms": 61.0,
+        "rtf": 0.01005
+      },
+      {
+        "index": 58,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.58,
+        "total_ms": 68.49,
+        "rtf": 0.01146
+      },
+      {
+        "index": 59,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 53.36,
+        "total_ms": 57.9,
+        "rtf": 0.00962
+      },
+      {
+        "index": 60,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.61,
+        "total_ms": 69.0,
+        "rtf": 0.01147
+      },
+      {
+        "index": 61,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.93,
+        "total_ms": 65.25,
+        "rtf": 0.01098
+      },
+      {
+        "index": 62,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.96,
+        "total_ms": 61.0,
+        "rtf": 0.01009
+      },
+      {
+        "index": 63,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 59.58,
+        "total_ms": 64.63,
+        "rtf": 0.01074
+      },
+      {
+        "index": 64,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.47,
+        "total_ms": 65.59,
+        "rtf": 0.0109
+      },
+      {
+        "index": 65,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.13,
+        "total_ms": 60.21,
+        "rtf": 0.00994
+      },
+      {
+        "index": 66,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.14,
+        "total_ms": 65.71,
+        "rtf": 0.01084
+      },
+      {
+        "index": 67,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.07,
+        "total_ms": 67.6,
+        "rtf": 0.01137
+      },
+      {
+        "index": 68,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 74.23,
+        "total_ms": 79.13,
+        "rtf": 0.01338
+      },
+      {
+        "index": 69,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.07,
+        "total_ms": 67.8,
+        "rtf": 0.01137
+      },
+      {
+        "index": 70,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.48,
+        "total_ms": 60.42,
+        "rtf": 0.01
+      },
+      {
+        "index": 71,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.95,
+        "total_ms": 60.79,
+        "rtf": 0.01009
+      },
+      {
+        "index": 72,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.56,
+        "total_ms": 60.31,
+        "rtf": 0.01002
+      },
+      {
+        "index": 73,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.37,
+        "total_ms": 60.78,
+        "rtf": 0.01016
+      },
+      {
+        "index": 74,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.44,
+        "total_ms": 60.31,
+        "rtf": 0.01
+      },
+      {
+        "index": 75,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.82,
+        "total_ms": 59.66,
+        "rtf": 0.00988
+      },
+      {
+        "index": 76,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.19,
+        "total_ms": 64.64,
+        "rtf": 0.01085
+      },
+      {
+        "index": 77,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.05,
+        "total_ms": 60.35,
+        "rtf": 0.00993
+      },
+      {
+        "index": 78,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 52.66,
+        "total_ms": 58.39,
+        "rtf": 0.00949
+      },
+      {
+        "index": 79,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.71,
+        "total_ms": 59.35,
+        "rtf": 0.00986
+      },
+      {
+        "index": 80,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.27,
+        "total_ms": 68.35,
+        "rtf": 0.01141
+      },
+      {
+        "index": 81,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 62.24,
+        "total_ms": 66.74,
+        "rtf": 0.01122
+      },
+      {
+        "index": 82,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 62.55,
+        "total_ms": 67.57,
+        "rtf": 0.01128
+      },
+      {
+        "index": 83,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.7,
+        "total_ms": 62.25,
+        "rtf": 0.0104
+      },
+      {
+        "index": 84,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 51.36,
+        "total_ms": 56.19,
+        "rtf": 0.00926
+      },
+      {
+        "index": 85,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 63.94,
+        "total_ms": 68.77,
+        "rtf": 0.01153
+      },
+      {
+        "index": 86,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.96,
+        "total_ms": 62.88,
+        "rtf": 0.01045
+      },
+      {
+        "index": 87,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.5,
+        "total_ms": 60.1,
+        "rtf": 0.01001
+      },
+      {
+        "index": 88,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.52,
+        "total_ms": 65.11,
+        "rtf": 0.01091
+      },
+      {
+        "index": 89,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 67.84,
+        "total_ms": 73.25,
+        "rtf": 0.01223
+      },
+      {
+        "index": 90,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.94,
+        "total_ms": 62.77,
+        "rtf": 0.01045
+      },
+      {
+        "index": 91,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 54.41,
+        "total_ms": 58.72,
+        "rtf": 0.00981
+      },
+      {
+        "index": 92,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 64.66,
+        "total_ms": 70.33,
+        "rtf": 0.01166
+      },
+      {
+        "index": 93,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 55.87,
+        "total_ms": 60.55,
+        "rtf": 0.01007
+      },
+      {
+        "index": 94,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 66.82,
+        "total_ms": 71.43,
+        "rtf": 0.01205
+      },
+      {
+        "index": 95,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 60.74,
+        "total_ms": 66.41,
+        "rtf": 0.01095
+      },
+      {
+        "index": 96,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 57.82,
+        "total_ms": 63.03,
+        "rtf": 0.01042
+      },
+      {
+        "index": 97,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.75,
+        "total_ms": 62.62,
+        "rtf": 0.01023
+      },
+      {
+        "index": 98,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 56.29,
+        "total_ms": 62.67,
+        "rtf": 0.01015
+      },
+      {
+        "index": 99,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 74.54,
+        "total_ms": 79.15,
+        "rtf": 0.01344
+      },
+      {
+        "index": 100,
+        "text": "欢迎大家来体验达摩院推出的语音识别模型",
+        "audio_duration_s": 5.547,
+        "infer_ms": 48.26,
+        "total_ms": 52.68,
+        "rtf": 0.0087
+      }
+    ]
+  },
+  "device": {
+    "torch_version": "2.8.0+cu128",
+    "cuda_version": "12.8",
+    "cuda_available": true,
+    "device_name": "NVIDIA GeForce RTX 5070",
+    "capability": [
+      12,
+      0
+    ],
+    "arch_list": [
+      "sm_61",
+      "sm_70",
+      "sm_75",
+      "sm_80",
+      "sm_86",
+      "sm_90",
+      "sm_100",
+      "sm_120"
+    ],
+    "arch_match": true,
+    "funasr_version": "1.4.16",
+    "using_gpu": true
+  },
+  "finished_at_local": "2026-12-18 12:47:21"
+}

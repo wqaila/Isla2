@@ -55,9 +55,15 @@ static const char *TAG = "voice";
 #define STREAM_MAX_PAYLOAD    3200   /* 100ms @16k/16bit/单声道 的上限 */
 #define STREAM_FLAG_NONE      0x0000
 #define STREAM_FLAG_FINAL     0x0001
-/* 发送超时必须短：网络抖动时宁可丢这一包，也不能阻塞麦克风采集。
- * 原值是 2000ms —— 一次抖动就丢掉 20 个 100ms 块，用户听到"卡一下"。 */
-#define STREAM_TX_TIMEOUT_MS  200
+/* 发送超时必须能覆盖 Wi-Fi 丢包后的 TCP 初始重传（本机 lwIP RTO 1500ms），
+ * 又不能无限阻塞麦克风采集。
+ * 2026-12-18 实测：200ms 时 esp_websocket_client_send_bin() 在发送数帧后
+ * 出现 transport_base poll_write select 超时，随后 websocket_client
+ * 直接 abort_connection（send error）并断线重连，整轮语音丢失；
+ * 1500ms 恰好等于 TCP RTO，丢包时仍在重传前就超时。
+ * 调到 2500ms：可跨过一次 TCP RTO 重传，且大于服务端 3s 静音兜底前的
+ * 重传窗口；即使真阻塞超过 2.5s，也由上层断线回调兜底复位状态机。 */
+#define STREAM_TX_TIMEOUT_MS  2500
 
 /* 录音格式：BSP 的 I2S 是 duplex mono 22050，这里保持一致 */
 /* 录音格式：与 BSP 的 I2S 保持一致。
@@ -71,17 +77,19 @@ static const char *TAG = "voice";
 #define MIC_SAMPLE_RATE   16000
 #define MIC_CHANNELS      2      /* BSP 配置为 stereo slot，实际 ES7210 双麦 */
 #define MIC_BITS          16
-/* 流式上行分包周期（毫秒）。
- *
- * 方案要求「每 100ms 打包发送一次」，目的是端侧不囤整段、服务端能边收边认。
- *
- * 注意这里算出来是 **6400 字节**而不是方案写的 3200：
- *   方案的数字是按 16k/16bit/单声道 算的；本固件是 **2 通道**，
- *   100ms × 16000 × 2ch × 2B = 6400。
- *   协议单包上限是 3200，所以下面 stream_send_pcm() 会把它**切成 2 帧**发，
- *   发送缓冲固定 3208 字节，仍然符合方案「静态缓冲复用、省内部 SRAM」的初衷。 */
+/* 上行只发单声道：采集端仍按 2 通道读 I2S，发送前在固件内把左右声道
+ * 平均成 mono。服务端本来就会对 2 通道取均值（server/ws/audio.py），
+ * 端侧先降混后：
+ *   - 上行带宽从 64 KB/s 降到 32 KB/s（100ms = 3200B，正好 1 帧）；
+ *   - 每 100ms 只发 1 个 WebSocket 二进制帧，不再把 6400B 拆成 2 帧
+ *     连续写，显著降低弱 Wi-Fi 下 TCP 写阻塞/断线的概率；
+ *   - audio_start 的 channels 相应声明为 1，服务端按 mono 处理。 */
+#define UPLINK_CHANNELS   1
+/* 流式上行分包周期（毫秒）。100ms × 16k × 1ch × 2B = 3200B。 */
 #define CHUNK_MS          100
 #define CHUNK_BYTES       (MIC_SAMPLE_RATE * MIC_CHANNELS * (MIC_BITS / 8) * CHUNK_MS / 1000)
+#define CAPTURE_FRAMES    (CHUNK_BYTES / (MIC_CHANNELS * (MIC_BITS / 8)))
+#define UPLINK_CHUNK_BYTES (CAPTURE_FRAMES * UPLINK_CHANNELS * (MIC_BITS / 8))
 
 /* 播放格式：服务端下发 24000 Hz mono 16bit。
  * 设备侧直接以 24000 播放，不做重采样。
@@ -139,6 +147,11 @@ static esp_websocket_client_handle_t s_ws;
 static SemaphoreHandle_t s_lock;
 static volatile bool s_connected;
 static volatile voice_state_t s_state = ST_OFF;
+/* 录音提示锁存到本轮收尾，避免断线回调短暂覆盖成“语音连接中”。 */
+static volatile bool s_recording_ui_active;
+/* s_state / s_recording_ui_active 会被 WS 回调、录音任务、播放任务、
+ * 动画任务与串口命令任务并发读写，统一用自旋锁保护快照与状态切换。 */
+static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void ui_sync(void);
 static void play_task(void *arg);
@@ -146,12 +159,54 @@ static void finish_playback(void);
 /* 强制收尾：不依赖 s_playing，保证发出 playback_done（2026-11-23） */
 static void finish_playback_force(void);
 
+static voice_state_t state_get(void)
+{
+    portENTER_CRITICAL(&s_state_mux);
+    const voice_state_t st = s_state;
+    portEXIT_CRITICAL(&s_state_mux);
+    return st;
+}
+
+static void state_apply(voice_state_t st, bool recording_ui_active)
+{
+    portENTER_CRITICAL(&s_state_mux);
+    s_state = st;
+    s_recording_ui_active = recording_ui_active;
+    portEXIT_CRITICAL(&s_state_mux);
+}
+
+static bool recording_ui_get(void)
+{
+    portENTER_CRITICAL(&s_state_mux);
+    const bool active = s_recording_ui_active;
+    portEXIT_CRITICAL(&s_state_mux);
+    return active;
+}
+
+/* 仅当当前状态仍为 from 时切换，避免录音收尾覆盖并发到达的重连/播放状态。 */
+static bool state_transition_from(voice_state_t from, voice_state_t to, bool recording_ui_active)
+{
+    bool ok = false;
+    portENTER_CRITICAL(&s_state_mux);
+    if (s_state == from) {
+        s_state = to;
+        s_recording_ui_active = recording_ui_active;
+        ok = true;
+    }
+    portEXIT_CRITICAL(&s_state_mux);
+    return ok;
+}
+
 /* 把内部状态映射成 UI 的 0..4，供 dashboard 显示 */
 static void ui_sync(void)
 {
+    portENTER_CRITICAL(&s_state_mux);
+    const voice_state_t st = s_state;
+    const bool recording_ui = s_recording_ui_active;
+    portEXIT_CRITICAL(&s_state_mux);
     int v;
-    switch (s_state) {
-    case ST_CONNECTING: v = 1; break;
+    switch (st) {
+    case ST_CONNECTING: v = recording_ui ? 3 : 1; break;
     case ST_IDLE:       v = 2; break;
     case ST_RECORDING:  v = 3; break;
     case ST_PLAYING:    v = 4; break;
@@ -472,7 +527,7 @@ static esp_err_t audio_ensure(void)
  */
 static esp_err_t stream_send_pcm(const int16_t *pcm, size_t bytes, bool final_block)
 {
-    const size_t frame_bytes = MIC_CHANNELS * (MIC_BITS / 8);
+    const size_t frame_bytes = UPLINK_CHANNELS * (MIC_BITS / 8);
     size_t off = 0;
 
     while (off < bytes) {
@@ -537,6 +592,36 @@ static void send_audio_end(void)
     send_text(buf);
 }
 
+/* 录音任务退出时收口状态机与 UI：
+ * - 正常录音结束：RECORDING -> IDLE，显示“语音待命”；
+ * - 录音期间断线：断线回调已把状态切到 CONNECTING 并锁存录音提示，
+ *   这里等录音任务真正退出后再撤掉锁存，显示“语音连接中”，
+ *   既不会在按住期间被短暂覆盖，也不会一直停在“在听你说”。
+ * 直接调用 badge_dashboard_voice()，避免旧注释里提到的 ui_sync 尾部
+ * retw.n 崩溃风险。 */
+static void recording_end_state(void)
+{
+    const voice_state_t done_state = s_connected ? ST_IDLE : ST_CONNECTING;
+    if (state_transition_from(ST_RECORDING, done_state, false)) {
+        badge_dashboard_voice(s_connected ? 2 : 1);
+    } else if (state_transition_from(ST_CONNECTING, ST_CONNECTING, false)) {
+        badge_dashboard_voice(1);
+    } else if (recording_ui_get()) {
+        state_apply(state_get(), false);
+    }
+}
+
+/* 把 I2S 采集的 2 通道交错 PCM 原地降混为单声道（左右声道取均值）。
+ * 输出写入缓冲区前部，长度变为输入采样帧数（bytes/2）。 */
+static void downmix_capture_to_mono(int16_t *pcm, size_t frames)
+{
+    for (size_t i = 0; i < frames; ++i) {
+        const int32_t left = pcm[i * MIC_CHANNELS];
+        const int32_t right = pcm[i * MIC_CHANNELS + 1];
+        pcm[i] = (int16_t)((left + right) / 2);
+    }
+}
+
 /* 录音写入任务：从麦克风读块并上传 */
 static void record_loop(void *arg)
 {
@@ -546,10 +631,7 @@ static void record_loop(void *arg)
          * 之后每次按键都被判「正忙」。 */
         ESP_LOGE(TAG, "录音缓冲未就绪，本轮作废");
         s_turn_aborted = true;
-        if (s_state == ST_RECORDING) {
-            s_state = ST_IDLE;
-            badge_dashboard_voice(2);
-        }
+        recording_end_state();
         if (s_task == xTaskGetCurrentTaskHandle()) s_task = NULL;
         vTaskDelete(NULL);
         return;
@@ -571,17 +653,14 @@ static void record_loop(void *arg)
                  "\"turn_id\":%u}",
                  PROTO_VERSION, (unsigned)s_device_turn);
         send_text(cancel);
-        if (s_state == ST_RECORDING) {
-            s_state = ST_IDLE;
-            badge_dashboard_voice(2);
-        }
+        recording_end_state();
         if (s_task == xTaskGetCurrentTaskHandle()) s_task = NULL;
         vTaskDelete(NULL);
         return;
     }
 
     uint32_t sent = 0;
-    const uint32_t max_bytes = (uint32_t)MIC_SAMPLE_RATE * MIC_CHANNELS * 2 *
+    const uint32_t max_bytes = (uint32_t)MIC_SAMPLE_RATE * UPLINK_CHANNELS * 2 *
                                MAX_TURN_SECONDS;
 
     /* 记录「真正能开始读麦克风」的时刻。
@@ -590,21 +669,23 @@ static void record_loop(void *arg)
 
     bool send_failed = false;
 
-    while (s_state == ST_RECORDING && s_connected && !s_talk_stop_requested) {
+    while (state_get() == ST_RECORDING && s_connected && !s_talk_stop_requested) {
         if (esp_codec_dev_read(s_mic, s_mic_buf, CHUNK_BYTES) != ESP_OK) {
             vTaskDelay(pdMS_TO_TICKS(10));
             continue;
         }
 
+        /* 先降混成单声道再上行：带宽减半且每 100ms 只发 1 帧。 */
+        downmix_capture_to_mono(s_mic_buf, CAPTURE_FRAMES);
         /* 边采边发：每攒满 CHUNK_MS（100ms）就立刻走 WebSocket 上行，
          * 本地不囤积整段音频（方案第一章的核心诉求）。 */
-        if (stream_send_pcm(s_mic_buf, CHUNK_BYTES, false) != ESP_OK) {
+        if (stream_send_pcm(s_mic_buf, UPLINK_CHUNK_BYTES, false) != ESP_OK) {
             ESP_LOGW(TAG, "上传失败，停止录音");
             send_failed = true;
             break;
         }
 
-        sent += CHUNK_BYTES;
+        sent += UPLINK_CHUNK_BYTES;
         if (sent >= max_bytes) {
             ESP_LOGW(TAG, "达单轮上限 %d 秒", MAX_TURN_SECONDS);
             break;
@@ -631,18 +712,10 @@ static void record_loop(void *arg)
         }
     }
 
-    /* 只有仍处于 RECORDING 时才回到 IDLE。
-     * 无条件赋值会把"已经进入播放"的状态覆盖掉，
-     * 导致 playback_start 之后状态判断全乱、playback_done 不上报。 */
-    if (s_state == ST_RECORDING) {
-        s_state = ST_IDLE;
-        /* 直接写 dashboard 的 voice_state（等价于 ui_sync 对 ST_IDLE 的映射），
-         * 让屏幕在 100ms 内由 refresh 定时器刷成"语音待命"。
-         * 这里刻意不走 ui_sync()：它是 switch 内联版本，历史上曾在函数尾部
-         * 触发 retw.n 崩溃；改为独立的单次函数调用更稳。
-         * 调用位置也放在 close 之前，远离函数尾部。 */
-        badge_dashboard_voice(2);
-    }
+    /* 只有仍处于 RECORDING 时才回到 IDLE；
+     * 已进入播放或断线转 CONNECTING 的状态不会被覆盖。
+     * 断线期间锁存的录音提示在这里由录音任务真正退出后收口。 */
+    recording_end_state();
 
     /* 本任务返回后会被 FreeRTOS 自动删除，必须清掉句柄。
      * 否则 handle_session_start 里的 vTaskDelete(s_task) 会对已释放的
@@ -780,7 +853,8 @@ static void handle_playback_start(const char *json)
         esp_codec_dev_write(s_spk, softstart, (int)sizeof(softstart));
     }
 
-    s_state = ST_PLAYING; ui_sync();
+    state_apply(ST_PLAYING, false);
+    ui_sync();
     /* frames==0 表示服务端走流式，总长度未知，靠结束标记帧收尾 */
     if (frames > 0) {
         ESP_LOGI(TAG, "开始播放（定长）：预期 %u 帧 / %u 字节 @%dHz -> 设备 %dHz",
@@ -902,7 +976,7 @@ static void play_task(void *arg)
          * 还有残留数据，本任务仍会继续写 codec —— 而收尾时已经
          * esp_codec_dev_close() 过，写必然失败，于是又触发
          * 「写失败 → 计数 → 强制收尾」的死循环（实测串口被刷爆）。 */
-        if (avail > 0 && s_spk && s_state == ST_PLAYING) {
+        if (avail > 0 && s_spk && state_get() == ST_PLAYING) {
             /* 采样率一致：原样写出，保留 24kHz 完整频响。
              *
              * 2026-11-25 修复：必须检查返回值。
@@ -924,7 +998,7 @@ static void play_task(void *arg)
                     ESP_LOGW(TAG, "写 codec 失败 ret=%d（已连续 %u 次，"
                                   "state=%d avail=%u）—— 扬声器可能未正确打开",
                              wr, (unsigned)s_write_err_count,
-                             (int)s_state, (unsigned)avail);
+                             (int)state_get(), (unsigned)avail);
                 }
                 /* 2026-11-25 修复：写失败后必须把这一块**丢掉**再继续。
                  *
@@ -1028,7 +1102,8 @@ static void finish_playback(void)
     ESP_LOGI(TAG, "播放完成：%u 帧 / %u 字节（预期 %u / %u）",
              (unsigned)s_recv_frames, (unsigned)s_recv_bytes,
              (unsigned)s_expect_frames, (unsigned)s_expect_bytes);
-    s_state = ST_IDLE; ui_sync();
+    state_apply(ST_IDLE, false);
+    ui_sync();
 }
 
 /* 强制收尾（2026-11-23）。
@@ -1046,7 +1121,7 @@ static void finish_playback(void)
 static void finish_playback_force(void)
 {
     ESP_LOGW(TAG, "强制收尾：s_playing=%d s_state=%d 帧=%u 字节=%u",
-             (int)s_playing, (int)s_state,
+             (int)s_playing, (int)state_get(),
              (unsigned)s_recv_frames, (unsigned)s_recv_bytes);
 
     s_playing = false;
@@ -1071,7 +1146,8 @@ static void finish_playback_force(void)
 
     ESP_LOGW(TAG, "强制收尾已发送 playback_done：%u 帧 / %u 字节",
              (unsigned)s_recv_frames, (unsigned)s_recv_bytes);
-    s_state = ST_IDLE; ui_sync();
+    state_apply(ST_IDLE, false);
+    ui_sync();
 }
 
 static void handle_binary(const uint8_t *data, size_t len)
@@ -1201,7 +1277,7 @@ static void handle_text(const char *json)
 
         /* 兼容：极少数情况下录音任务尚未创建（例如上面发送失败被吞），
          * 此时按旧路径补启动一次，保证不会"按了没反应"。 */
-        if (s_task == NULL && s_state == ST_RECORDING && !s_turn_aborted) {
+        if (s_task == NULL && state_get() == ST_RECORDING && !s_turn_aborted) {
             s_talk_stop_requested = false;
             xTaskCreate(record_loop, "voice_rec", 8192, NULL, 5, &s_task);
         }
@@ -1236,7 +1312,10 @@ static void handle_text(const char *json)
         finish_playback();
         /* 抢话场景：上一轮的 turn_done 可能与新一轮录音交叠到达，
          * 此时**不能**把状态改回 IDLE，否则 record_loop 会立刻退出。 */
-        if (s_state != ST_RECORDING) { s_state = ST_IDLE; ui_sync(); }
+        if (state_get() != ST_RECORDING) {
+            state_apply(ST_IDLE, false);
+            ui_sync();
+        }
         ESP_LOGI(TAG, "本轮结束");
     } else if (strcmp(type, "turn_cancelled") == 0) {
         char reason[32] = "";
@@ -1248,11 +1327,13 @@ static void handle_text(const char *json)
             ESP_LOGW(TAG, "服务端静音收尾（%s），停止本轮采集", reason);
             s_talk_stop_requested = true;
             s_turn_aborted = true;
-            s_state = ST_IDLE; ui_sync();
-        } else if (s_state != ST_RECORDING) {
+            state_apply(ST_IDLE, false);
+            ui_sync();
+        } else if (state_get() != ST_RECORDING) {
             /* 旧轮被新轮打断（barge_in 等）：新一轮可能已在采集，
              * 保持 ST_RECORDING 不动。 */
-            s_state = ST_IDLE; ui_sync();
+            state_apply(ST_IDLE, false);
+            ui_sync();
         } else {
             ESP_LOGI(TAG, "旧轮被取消（%s），新一轮已在采集，状态保持", reason);
         }
@@ -1270,7 +1351,8 @@ static void handle_text(const char *json)
             return;
         }
         finish_playback();
-        s_state = ST_IDLE; ui_sync();
+        state_apply(ST_IDLE, false);
+        ui_sync();
     }
 }
 
@@ -1286,7 +1368,8 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     switch (id) {
     case WEBSOCKET_EVENT_CONNECTED:
         s_connected = true;
-        s_state = ST_IDLE; ui_sync();
+        state_apply(ST_IDLE, false);
+        ui_sync();
         ESP_LOGI(TAG, "已连接服务端");
         {
             char hello[JSON_BUF];
@@ -1299,9 +1382,18 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         break;
 
-    case WEBSOCKET_EVENT_DISCONNECTED:
+    case WEBSOCKET_EVENT_DISCONNECTED: {
         s_connected = false;
         s_playing = false;
+        const bool recording_was_active =
+            state_get() == ST_RECORDING || s_talk_requested;
+        if (recording_was_active) {
+            /* 让录音任务自行退出并收尾；在这段短暂窗口内保留“在听你说”，
+             * 避免断线回调把用户正在按住录音的状态改成“语音连接中”。 */
+            s_talk_requested = false;
+            s_talk_stop_requested = true;
+            s_turn_aborted = true;
+        }
         /* 2026-11-23 修复：断连时必须把播放/录音相关的挂起状态一并清干净。
          *
          * 实测缺陷：板子收了完整音频（126 帧 / 497744 字节），但
@@ -1319,8 +1411,10 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         s_play_draining = false;
         s_got_end_marker = false;
         s_end_grace_ticks = 0;
-        s_talk_requested = false;
-        s_talk_stop_requested = false;
+        if (!recording_was_active) {
+            s_talk_requested = false;
+            s_talk_stop_requested = false;
+        }
         s_talk_pending_ticks = 0;
         if (s_play_mutex) xSemaphoreTake(s_play_mutex, portMAX_DELAY);
         s_play_head = s_play_tail = s_play_count = 0;
@@ -1328,9 +1422,13 @@ static void ws_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (s_spk) {
             esp_codec_dev_close(s_spk);
         }
-        s_state = ST_CONNECTING; ui_sync();
+        /* 录音中的断线：先保持“在听你说”直到录音任务自行收尾；
+         * 非录音断线：直接显示“语音连接中”。 */
+        state_apply(ST_CONNECTING, recording_was_active);
+        ui_sync();
         ESP_LOGW(TAG, "连接断开，已复位播放/录音挂起状态");
         break;
+    }
 
     case WEBSOCKET_EVENT_DATA:
         if (!ev || ev->data_len <= 0) break;
@@ -1422,7 +1520,7 @@ static void heartbeat_task(void *arg)
         if (tick % 3 == 0) {
             printf("BADGE_VOICE_PING {\"conn\":%d,\"state\":%d,"
                    "\"frames\":%u,\"play_left\":%u}\n",
-                   s_connected ? 1 : 0, (int)s_state,
+                   s_connected ? 1 : 0, (int)state_get(),
                    (unsigned)s_recv_frames, (unsigned)s_play_count);
         }
         if (!s_connected || !s_ws) continue;
@@ -1433,10 +1531,10 @@ static void heartbeat_task(void *arg)
         const esp_err_t hb_ret = send_text(buf);
         if (hb_ret != ESP_OK) {
             ESP_LOGW(TAG, "心跳发送失败 ret=%d connected=%d state=%d",
-                     (int)hb_ret, (int)s_connected, (int)s_state);
+                     (int)hb_ret, (int)s_connected, (int)state_get());
         } else {
             ESP_LOGD(TAG, "心跳已发送 state=%d play_count=%u",
-                     (int)s_state, (unsigned)s_play_count);
+                     (int)state_get(), (unsigned)s_play_count);
         }
 
         /* 录音在途超时保护。
@@ -1447,13 +1545,13 @@ static void heartbeat_task(void *arg)
          * 若 5 秒内仍是 RECORDING 却没有录音任务，就复位状态，
          * 让用户可以直接重试，而不是必须重启板子。
          * 5 秒远大于正常往返（实测 session_start 在 200ms 内到达）。 */
-        if (s_state == ST_RECORDING && !s_task && !s_talk_stop_requested) {
+        if (state_get() == ST_RECORDING && !s_task && !s_talk_stop_requested) {
             if (++s_talk_pending_ticks >= 5) {   /* 5 × 1s */
                 s_talk_pending_ticks = 0;
                 s_talk_requested = false;
                 s_talk_stop_requested = false;
                 s_turn_aborted = true;
-                s_state = ST_IDLE;
+                state_apply(ST_IDLE, false);
                 ui_sync();
                 ESP_LOGW(TAG, "RECORDING 状态 5s 无录音任务，已复位");
             }
@@ -1533,7 +1631,8 @@ esp_err_t voice_start(const char *host, int port)
     }
     esp_websocket_register_events(s_ws, WEBSOCKET_EVENT_ANY, ws_event, NULL);
 
-    s_state = ST_CONNECTING; ui_sync();
+    state_apply(ST_CONNECTING, false);
+    ui_sync();
     if (esp_websocket_client_start(s_ws) != ESP_OK) {
         ESP_LOGE(TAG, "连接启动失败");
         return ESP_FAIL;
@@ -1542,13 +1641,12 @@ esp_err_t voice_start(const char *host, int port)
     /* 分配音频缓冲（内部 RAM，DMA 友好） */
     if (!s_mic_buf) {
         /* 上行采集缓冲：CHUNK_MS × 2ch = 6400 字节（100ms）。
-         *
+         * 发送前在固件内降混为 mono，实际每 100ms 上行 3200 字节（1 帧）。
          * 内部 SRAM 紧张（方案提到约 79KB 可用），所以先试 INTERNAL；
          * 万一放不下就退到 PSRAM —— 少一点 DMA 友好性，
          * 总比"语音功能整个起不来"好。降级时会明确打一条 warning。
          *
-         * 发送缓冲始终是固定的 8 + 3200 = 3208 字节：
-         * 6400 的块由 stream_send_pcm() 切成 2 帧复用这一块，不随块大小增长。 */
+         * 发送缓冲始终是固定的 8 + 3200 = 3208 字节，不随块大小增长。 */
         s_mic_buf = heap_caps_malloc(CHUNK_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         if (!s_mic_buf) {
             ESP_LOGW(TAG, "内部 RAM 放不下 %d 字节录音缓冲，改用 PSRAM",
@@ -1615,7 +1713,8 @@ void voice_stop(void)
     if (!s_ws) return;
     s_connected = false;
     s_playing = false;
-    s_state = ST_OFF; ui_sync();
+    state_apply(ST_OFF, false);
+    ui_sync();
     esp_websocket_client_stop(s_ws);
     esp_websocket_client_destroy(s_ws);
     s_ws = NULL;
@@ -1635,6 +1734,15 @@ bool voice_is_started(void)
 bool voice_playing_now(void)
 {
     return s_playing;
+}
+
+bool voice_recording_now(void)
+{
+    bool active;
+    portENTER_CRITICAL(&s_state_mux);
+    active = s_state == ST_RECORDING || s_recording_ui_active;
+    portEXIT_CRITICAL(&s_state_mux);
+    return active;
 }
 
 /* 抢话打断：本地静音 + 清空播放缓冲（方案第五、八章）。
@@ -1668,7 +1776,7 @@ static void barge_in_flush(void)
         esp_codec_dev_close(s_spk);
     }
 
-    if (s_state == ST_PLAYING) s_state = ST_IDLE;
+    if (state_get() == ST_PLAYING) state_apply(ST_IDLE, false);
     ESP_LOGI(TAG, "抢话打断：已本地静音并清空播放缓冲");
 }
 
@@ -1681,14 +1789,14 @@ esp_err_t voice_talk_start(void)
         ESP_LOGW(TAG, "TALK 失败：未连接服务端");
         return ESP_ERR_INVALID_STATE;
     }
-    if (s_state == ST_RECORDING) {
-        ESP_LOGW(TAG, "TALK 失败：正在录音（state=%d）", (int)s_state);
+    if (state_get() == ST_RECORDING) {
+        ESP_LOGW(TAG, "TALK 失败：正在录音（state=%d）", (int)state_get());
         return ESP_ERR_INVALID_STATE;
     }
     /* 抢话打断（方案第五章）：角色正在播报时也允许用户开口。
      * 顺序严格是「先静默、后采集」：先本地停播并清空缓冲，
      * 再发 audio_start、开麦克风，避免录进角色自己的回声。 */
-    if (s_state == ST_PLAYING) {
+    if (state_get() == ST_PLAYING) {
         barge_in_flush();
     }
     /* 2026-11-23 修复：防录音请求风暴。
@@ -1737,7 +1845,7 @@ esp_err_t voice_talk_start(void)
              "\"encoding\":\"pcm_s16le\",\"channel_layout\":\"RMNM\","
              "\"chunk_ms\":%d,\"streaming\":true,\"audio_frame\":\"stream8\"}",
              PROTO_VERSION, (unsigned)s_device_turn,
-             MIC_SAMPLE_RATE, MIC_CHANNELS, MIC_BITS, CHUNK_MS);
+             MIC_SAMPLE_RATE, UPLINK_CHANNELS, MIC_BITS, CHUNK_MS);
     if (send_text(req) != ESP_OK) {
         ESP_LOGE(TAG, "audio_start 发送失败");
         return ESP_FAIL;
@@ -1745,7 +1853,8 @@ esp_err_t voice_talk_start(void)
 
     s_talk_stop_requested = false;
     s_talk_requested = true;
-    s_state = ST_RECORDING; ui_sync();   /* 允许 stop 立即生效 */
+    state_apply(ST_RECORDING, true);
+    ui_sync();   /* 允许 stop 立即生效 */
 
     /* 关键：**不等 session_start**，立刻开采集。
      * session_start 到达后只用来登记服务端 turn_id（下行播放校验要用）。 */
@@ -1757,7 +1866,8 @@ esp_err_t voice_talk_start(void)
         s_talk_requested = false;
         s_turn_aborted = true;
         send_audio_end();
-        s_state = ST_IDLE; ui_sync();
+        state_apply(ST_IDLE, false);
+        ui_sync();
         return ESP_FAIL;
     }
 
@@ -1771,7 +1881,7 @@ esp_err_t voice_talk_stop(void)
     /* 只置停止标志，让 record_loop 自己退出并关闭麦克风；
      * 不在这里直接改 s_state，否则录音任务会在循环条件上立即中断，
      * 最后若干音频块可能丢失。状态由任务收尾时切回 IDLE。 */
-    if (s_state != ST_RECORDING && !s_talk_requested) {
+    if (state_get() != ST_RECORDING && !s_talk_requested) {
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -1808,7 +1918,7 @@ esp_err_t voice_talk_stop(void)
                  "{\"type\":\"cancel\",\"protocol_version\":%d,\"turn_id\":%u}",
                  PROTO_VERSION, (unsigned)s_device_turn);
         send_text(cancel);
-        s_state = ST_IDLE;
+        state_apply(ST_IDLE, false);
         badge_dashboard_voice(2);
         return ESP_ERR_INVALID_SIZE;
     }
@@ -1845,7 +1955,7 @@ int voice_get_volume(void)
 void voice_print_status(void)
 {
     static const char *names[] = {"OFF", "CONNECTING", "IDLE", "RECORDING", "PLAYING"};
-    const int st = (int)s_state;
+    const int st = (int)state_get();
     printf("BADGE_VOICE {\"state\":\"%s\",\"connected\":%s,\"turn\":\"%s\","
            "\"recv_frames\":%u,\"recv_bytes\":%u}\n",
            names[(st >= 0 && st < 5) ? st : 0],

@@ -1,0 +1,153 @@
+{
+  "schema_version": "1.0",
+  "document_version": "1.0",
+  "is_template": false,
+  "run_id": "20261218-mainline-r01",
+  "created_at_utc": "2026-12-18T05:30:00Z",
+  "operator": "DSH lead agent",
+  "scope": "在线主线实测：zjy13 WS/TTS + 板卡 + ASR/LLM/TTS/记忆/DB/固件身份；含真机 TALK 失败复现",
+  "case_ids": [
+    "HOST-04", "FW-01", "HW-03", "HW-04", "HW-06", "HW-08", "HW-16",
+    "HW-17", "HW-18", "ASR-01", "ASR-02", "TTS-01", "TTS-02", "TTS-03",
+    "TTS-04", "TTS-08", "TTS-14", "LLM-01", "MEM-01", "MEM-02", "DB-03",
+    "E2E-01", "NET-02", "ASR-07", "ASR-08", "TTS-12", "TTS-13", "MEM-03",
+    "MEM-04", "PRO-08"
+  ],
+  "condition_id": "services_up_wifi_192.168.43.164",
+  "evidence_directory": "artifacts/testing/20261218-mainline-r01",
+  "repositories": [
+    {
+      "path": ".",
+      "commit": "f6b255c5f9ebaf83b5bc09e3d0a5523a56dbba9b",
+      "dirty": true,
+      "patch_or_file_hashes_path": "artifacts/testing/20261218-mainline-r01/firmware_identity.json"
+    },
+    {
+      "path": "zjy5",
+      "commit": "47aa550afbfe37d87e3a1eadfd9c928f27ee80be",
+      "dirty": true,
+      "patch_or_file_hashes_path": null
+    },
+    {
+      "path": "zjy9",
+      "commit": "d25e467981bc7ed257fe0a5f7b68e74dbdd1c831",
+      "dirty": true,
+      "patch_or_file_hashes_path": null
+    }
+  ],
+  "host": {
+    "cpu_model": "Intel Core Ultra 7 265K",
+    "ram_bytes": 34359738368,
+    "gpu_model": "NVIDIA GeForce RTX 5070",
+    "vram_total_mib": 12227,
+    "gpu_driver": "610.62",
+    "os_version": "Windows 11 家庭中文版 10.0.26100",
+    "power_profile": null,
+    "background_load": "有桌面/代理/开发服务；未做隔离",
+    "wsl_distribution": "Ubuntu-24.04（本次测试通过 TTS HTTP 使用，WSL CLI 在当前会话返回 E_ACCESSDENIED）",
+    "wsl_kernel": null,
+    "wsl_cpu_limit": null,
+    "wsl_ram_limit_bytes": null,
+    "wsl_swap_limit_bytes": null,
+    "model_filesystem": "D: NTFS",
+    "database_filesystem": "D: NTFS",
+    "log_filesystem": "D: NTFS"
+  },
+  "devices": [
+    {
+      "device_id": "ai-pet-badge",
+      "board_model": "Waveshare ESP32-S3-Touch-LCD-1.85B（仓库定义，未做丝印复核）",
+      "pcb_revision": null,
+      "firmware_project": "yuanma/AI-Pet-Badge-main firmware/ai_pet_badge",
+      "firmware_sha256": "feb0fac63b832152e7b5847a8e04e513fbeaafeff04e7f2b4ad450da2d8957a1",
+      "bootloader_sha256": "e4b5fb9ea59d44eee3ee9811628229164bf7cbab8be6781bb07b55d1ae05dbe8",
+      "partition_table_sha256": "354646b9e599ca7877ba0a3c98b256900a22c00bef6172ce3b24fd0510a80f23",
+      "assets_sha256": "3fa945a0418e540cba698b5d5a29c4c21ce932b60218f4f0eaf5421f9510bf8b",
+      "idf_version": "v5.5.5",
+      "serial_port": "COM7",
+      "input_sample_rate_hz": 16000,
+      "input_channels": 2,
+      "input_bits": 16,
+      "playback_sample_rate_hz": 24000,
+      "playback_channels": 1,
+      "stream_format": "stream8",
+      "device_hello_path": "server/protocol/stream.py",
+      "speaker_model": "ES8311",
+      "microphone_model": "ES7210",
+      "volume_setting": null,
+      "brightness_setting": null,
+      "power_source": "USB",
+      "battery_model": null,
+      "battery_rated_wh": null
+    }
+  ],
+  "models": [
+    {
+      "module": "ASR",
+      "actual_model_name": "speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+      "revision_or_api_date": "本地权重，文件修改时间 2026-12-18 前",
+      "weights_manifest_sha256": "5bba782a5e9196166233b9ab12ba04cadff9ef9212b4ff6153ed9290ff679025",
+      "upstream_commit": null,
+      "runtime_version": "torch 2.8.0+cu128 / FunASR 1.4.16",
+      "device": "cuda:0",
+      "precision_or_quantization": "FP32",
+      "actual_backend": "FunASR Paraformer 离线",
+      "actual_configuration_path": "zjy13/_models/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+      "model_loaded_verified": true,
+      "reference_audio_sha256": null,
+      "reference_text_sha256": null,
+      "tokenizer_sha256": null,
+      "character_card_sha256": null
+    },
+    {
+      "module": "TTS",
+      "actual_model_name": "Fun-CosyVoice3-0.5B-2512",
+      "revision_or_api_date": "本地权重，health load_s=9.91",
+      "weights_manifest_sha256": null,
+      "upstream_commit": null,
+      "runtime_version": "torch 2.8.0+cu128",
+      "device": "cuda",
+      "precision_or_quantization": "未登记",
+      "actual_backend": "CosyVoice3 HTTP :50000",
+      "actual_configuration_path": "zjy13/scripts/tts_server_wsl.py",
+      "model_loaded_verified": true,
+      "reference_audio_sha256": "3e0d587c2bd54d7ef061a4a4a53da748228b59f0f78c63ebacd6b519a0e9dbab",
+      "reference_text_sha256": "42d36065f86ac27cb705f05b7f8718f4ab2c48d6a9817b176122df1066a3a01c",
+      "tokenizer_sha256": null,
+      "character_card_sha256": "23a90f7bdaf77abe8ae376830e031045e0ed4671afcea62038c58ece9f851097"
+    },
+    {
+      "module": "LLM",
+      "actual_model_name": "deepseek-flash",
+      "revision_or_api_date": "2026-12-18 在线调用",
+      "weights_manifest_sha256": null,
+      "upstream_commit": null,
+      "runtime_version": "OpenAI-compatible HTTP via proxy 127.0.0.1:7897",
+      "device": "cloud",
+      "precision_or_quantization": null,
+      "actual_backend": "https://api.deepseek.com/chat/completions",
+      "actual_configuration_path": "zjy13/.env（密钥不入库）",
+      "model_loaded_verified": true,
+      "reference_audio_sha256": null,
+      "reference_text_sha256": null,
+      "tokenizer_sha256": null,
+      "character_card_sha256": "23a90f7bdaf77abe8ae376830e031045e0ed4671afcea62038c58ece9f851097"
+    }
+  ],
+  "thresholds": {
+    "mainline_smoke": "20/20 有效语音轮完整可听并回 IDLE",
+    "asr_cer_near": 0.10,
+    "llm_ttft_p95_ms": 2000,
+    "tts_first_chunk_p95_ms": null,
+    "feedback_p95_ms": 1000,
+    "body_first_audio_p95_ms": 5000,
+    "barge_in_p95_ms": 300
+  },
+  "notes": [
+    "services_up 条件在测试期间发生过一次 zjy13 WS/TTS 重启（约 12:59:45），测试在重启后继续；重启前后的结果分别保留。",
+    "板卡 ASR/TTS/LLM 在线链路可用；真机 TALK 测试在录音开始约 322ms 后由固件日志报 WebSocket send error，随后断线重连，未产生 end 记录。",
+    "未整片擦除；应用、bootloader、分区表均通过 COM7 回读并与构建产物哈希一致（最终 app 8,979,552 B，SHA-256 feb0fac6…d8957a1）。",
+    "WSL CLI 在当前会话返回 E_ACCESSDENIED，因此 WSL 资源限制/内核/文件系统项未采集；TTS HTTP 服务本身可用。",
+    "修复后复测：上行 send error 根因（200ms 发送超时 < lwIP TCP RTO 1500ms）已修——超时 2500ms、lwIP TCP 缓冲增大、上行降混 mono 单帧、服务端静音兜底 3.0s；20 轮真机 TALK 全部有 end 记录（10 playback_done/10 asr_empty，0 悬挂/断线）；ASR 纯噪声幻觉已由 sanitize_transcript 过滤，live 噪声轮 asr_empty 且无 LLM/TTS。"
+  ]
+}

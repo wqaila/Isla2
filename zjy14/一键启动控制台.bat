@@ -22,5 +22,4 @@ if not "%RC%"=="0" (
     echo [提示] 控制台退出码 %RC%
     pause
 )
-endlocal
-exit /b %RC%
+endlocal & exit /b %RC%

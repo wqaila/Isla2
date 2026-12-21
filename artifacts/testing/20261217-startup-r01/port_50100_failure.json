@@ -1,0 +1,7 @@
+﻿{
+    "python":  "D:\\xiangmudaima\\zjy13\\.venv\\Scripts\\python.exe",
+    "port":  50100,
+    "exit_code":  1,
+    "error":  "python.exe : Traceback (most recent call last):\r\n所在位置 行:6 字符: 9\r\n+ $output=\u0026 $python -c $probe 2\u003e\u00261\r\n+         ~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n  File \"\u003cstring\u003e\", line 1, in \u003cmodule\u003e\r\nPermissionError: [WinError 10013] ��һ�ַ���Ȩ�޲�����ķ�ʽ����һ�������׽��ֵĳ��ԡ�",
+    "observed_at":  "2026-12-17T14:14:37.4089374+08:00"
+}

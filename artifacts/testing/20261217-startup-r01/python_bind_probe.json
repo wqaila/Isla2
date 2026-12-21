@@ -1,0 +1,10 @@
+﻿[
+    {
+        "port":  50100,
+        "bind_exit_code":  1
+    },
+    {
+        "port":  50101,
+        "bind_exit_code":  0
+    }
+]

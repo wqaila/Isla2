@@ -1,0 +1,151 @@
+{
+  "run_id": "20261218-voice-smoke-r03",
+  "status": "FAIL_INCOMPLETE",
+  "monitor_windows": [
+    {
+      "started_at_local": "2026-12-18T09:10:53+08:00",
+      "duration_s": 120,
+      "watcher_summary": "经历 idle、recording、llm_processing、tts_processing、playing；结束计数为连接 2、轮次 11、错误 11"
+    },
+    {
+      "started_at_local": "2026-12-18T09:18:04+08:00",
+      "duration_s": 60,
+      "watcher_summary": "仅 idle，无新轮次"
+    },
+    {
+      "started_at_local": "2026-12-18T09:26:22+08:00",
+      "duration_s": 90,
+      "watcher_summary": "仅 idle；连接 7、轮次 19、错误 19；未触发录音或播放",
+      "watcher_log": "watch_board_resume.log"
+    },
+    {
+      "started_at_local": "2026-12-18T09:45:46+08:00",
+      "duration_s": 120,
+      "watcher_summary": "仅 idle；连接 9、轮次 21、错误 21；未触发录音或播放",
+      "watcher_log": "watch_board_manual_retry2.log"
+    }
+  ],
+  "ws_api_final_snapshot": {
+    "checked_at_local": "2026-12-18T09:48:37+08:00",
+    "active_connections": 1,
+    "total_connections": 9,
+    "rejected_connections": 0,
+    "total_turns": 21,
+    "total_errors": 21,
+    "device_id": "ai-pet-badge",
+    "peer": "192.168.43.252:62377",
+    "state": "idle",
+    "heartbeat_ok": true,
+    "state_elapsed_ms": 710500,
+    "last_heartbeat_s": 5.5
+  },
+  "wifi_ping_to_board": {
+    "target": "192.168.43.252",
+    "sent": 4,
+    "received": 4,
+    "packet_loss_percent": 0,
+    "rtt_min_ms": 8,
+    "rtt_max_ms": 36,
+    "rtt_average_ms": 19
+  },
+  "interrupted_pipeline_turn_09_21": {
+    "turn_id": "7477a0e853c0-t1",
+    "ts_local": "2026-12-18 09:21:53",
+    "reason": "interrupted:barge_in",
+    "ok": false,
+    "turn_ms": 17268.3,
+    "asr_text": "喂喂喂",
+    "asr_ms": 74.2,
+    "llm_first_ms": 2114.9,
+    "llm_total_ms": 2557.2,
+    "tts_first_ms": 1576.8,
+    "playback_ms": null,
+    "output_audio_duration_s": 10.214,
+    "output_frames": 124,
+    "output_bytes": 490250,
+    "end_marker_sent": true
+  },
+  "state_machine_error_turn_09_22": {
+    "turn_id": "7477a0e853c0-t2",
+    "ts_local": "2026-12-18 09:22:10",
+    "reason": "error",
+    "ok": false,
+    "turn_ms": 1364.7,
+    "asr_ms": 83.8,
+    "output_frames": 0,
+    "playback_ms": null,
+    "error": "illegal state transition idle -> asr_processing"
+  },
+  "failed_attempts_09_36": [
+    {
+      "turn_id": "dc186cd7f666-t1",
+      "ts_local": "2026-12-18 09:36:17",
+      "reason": "error",
+      "ok": false,
+      "turn_ms": 1276.0,
+      "asr_ms": 102.8,
+      "output_frames": 0,
+      "error": "illegal state transition idle -> asr_processing"
+    },
+    {
+      "turn_id": "7d67055de6bc-t1",
+      "ts_local": "2026-12-18 09:36:36",
+      "reason": "asr_failed",
+      "ok": false,
+      "turn_ms": 1006.5,
+      "input_duration_s": 0.05,
+      "server_minimum_input_s": 0.2,
+      "output_frames": 0,
+      "error": "audio too short"
+    }
+  ],
+  "partial_pipeline_turn": {
+    "turn_id": "112f8dd97ac2-t5",
+    "ts_local": "2026-12-18 09:14:42",
+    "reason": "interrupted:barge_in",
+    "ok": false,
+    "turn_ms": 6081.5,
+    "asr_text": "没有",
+    "asr_ms_recorded": 0.2,
+    "llm_first_ms": 1660.2,
+    "llm_total_ms": 2049.4,
+    "tts_first_ms": 1636.0,
+    "playback_ms": null,
+    "output_audio_duration_s": 3.85,
+    "output_frames": 47,
+    "output_bytes": 184784
+  },
+  "short_or_interrupted_attempts": {
+    "observed_input_audio_floor_s": 0.05,
+    "server_minimum_input_s": 0.2,
+    "evidence": [
+      "ASR refused audio shorter than 0.2 seconds",
+      "multiple cancelled and barge_in_busy turns",
+      "no successful completed playback turn"
+    ]
+  },
+  "board": {
+    "chip": "ESP32-S3",
+    "idf": "5.5.5",
+    "firmware": "v4.13.2-3-g6f11dbd-dirty",
+    "flash_mb": 16,
+    "psram_mb": 8,
+    "cpu_mhz": 240,
+    "serial_port": "COM7",
+    "usb_vid_pid": "303A:1001",
+    "serial_status_read_followed_by_boot_reason": "USB_UART_CHIP_RESET",
+    "serial_reset_causality": "uncertain; avoid reopening COM7 during further smoke tests"
+  },
+  "tts": {
+    "engine": "cosyvoice3",
+    "model": "Fun-CosyVoice3-0.5B-2512",
+    "voice_id": "elysia",
+    "sample_rate": 24000,
+    "gpu": "NVIDIA GeForce RTX 5070",
+    "torch": "2.8.0+cu128",
+    "model_load_s": 9.67,
+    "warmup_s": 3.9,
+    "latest_health_check": "healthy at 2026-12-18 09:48 +08:00"
+  },
+  "source_changes": false
+}

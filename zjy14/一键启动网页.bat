@@ -17,7 +17,7 @@ if not exist "scripts\start_web.ps1" (
     exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\start_web.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\start_web.ps1" -OpenBrowser
 set RC=%ERRORLEVEL%
 
 if not "%RC%"=="0" (
@@ -25,5 +25,4 @@ if not "%RC%"=="0" (
     echo [Ã· æ] ÕÀ≥ˆ¬Î %RC%
     pause
 )
-endlocal
-exit /b %RC%
+endlocal & exit /b %RC%

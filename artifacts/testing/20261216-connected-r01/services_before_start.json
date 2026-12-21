@@ -1,0 +1,145 @@
+{
+  "at_utc": "2026-12-16T09:35:13.974733+00:00",
+  "results": [
+    {
+      "url": "http://127.0.0.1:50001/health",
+      "error": "<urlopen error timed out>"
+    },
+    {
+      "url": "http://127.0.0.1:8765/api/devices",
+      "status": 200,
+      "body": {
+        "server": {
+          "host": "0.0.0.0",
+          "port": 8765,
+          "character_id": "elysia",
+          "character_name": "爱莉希雅",
+          "uptime_s": 602.9,
+          "max_connections": 4,
+          "access_token_required": false,
+          "audio_in_sample_rate": 16000,
+          "audio_in_channels": 4,
+          "audio_out_sample_rate": 24000,
+          "protocol_version": 1,
+          "filler_available": true,
+          "mean_latency_s": null
+        },
+        "clients": [
+          {
+            "session_id": "a7b81573a122",
+            "device_id": "ai-pet-badge",
+            "peer": "192.168.43.252:54266",
+            "hello_done": true,
+            "connected_s": 599.9,
+            "state": "idle",
+            "state_elapsed_ms": 599888.3,
+            "turn_id": "",
+            "turn_seq": 0,
+            "is_busy": false,
+            "last_heartbeat_s": 5.8,
+            "heartbeat_ok": true,
+            "audio": {
+              "expect_bytes": 0,
+              "expect_frames": 0,
+              "sent_bytes": 0,
+              "sent_frames": 0,
+              "progress": null,
+              "streaming": true
+            },
+            "filler_session_open": false,
+            "dialogue_turns": 0,
+            "turns_done": 0,
+            "last_asr_text": "",
+            "last_reply_text": "",
+            "timings": {
+              "asr_ms": null,
+              "llm_first_ms": null,
+              "llm_total_ms": null,
+              "tts_first_ms": null,
+              "playback_ms": null
+            },
+            "last_error": null,
+            "errors_recent": []
+          }
+        ],
+        "counters": {
+          "active": 1,
+          "total_connections": 1,
+          "rejected_connections": 0,
+          "total_turns": 0,
+          "total_errors": 0
+        }
+      }
+    },
+    {
+      "url": "http://192.168.43.164:8765/api/devices",
+      "status": 200,
+      "body": {
+        "server": {
+          "host": "0.0.0.0",
+          "port": 8765,
+          "character_id": "elysia",
+          "character_name": "爱莉希雅",
+          "uptime_s": 602.9,
+          "max_connections": 4,
+          "access_token_required": false,
+          "audio_in_sample_rate": 16000,
+          "audio_in_channels": 4,
+          "audio_out_sample_rate": 24000,
+          "protocol_version": 1,
+          "filler_available": true,
+          "mean_latency_s": null
+        },
+        "clients": [
+          {
+            "session_id": "a7b81573a122",
+            "device_id": "ai-pet-badge",
+            "peer": "192.168.43.252:54266",
+            "hello_done": true,
+            "connected_s": 599.9,
+            "state": "idle",
+            "state_elapsed_ms": 599890.0,
+            "turn_id": "",
+            "turn_seq": 0,
+            "is_busy": false,
+            "last_heartbeat_s": 5.8,
+            "heartbeat_ok": true,
+            "audio": {
+              "expect_bytes": 0,
+              "expect_frames": 0,
+              "sent_bytes": 0,
+              "sent_frames": 0,
+              "progress": null,
+              "streaming": true
+            },
+            "filler_session_open": false,
+            "dialogue_turns": 0,
+            "turns_done": 0,
+            "last_asr_text": "",
+            "last_reply_text": "",
+            "timings": {
+              "asr_ms": null,
+              "llm_first_ms": null,
+              "llm_total_ms": null,
+              "tts_first_ms": null,
+              "playback_ms": null
+            },
+            "last_error": null,
+            "errors_recent": []
+          }
+        ],
+        "counters": {
+          "active": 1,
+          "total_connections": 1,
+          "rejected_connections": 0,
+          "total_turns": 0,
+          "total_errors": 0
+        }
+      }
+    },
+    {
+      "url": "http://127.0.0.1:50002/health",
+      "error": "<urlopen error timed out>"
+    }
+  ]
+}

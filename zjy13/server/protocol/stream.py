@@ -82,8 +82,12 @@ STREAM_TURN_ID_MAX = 0xFFFF
 #: 乱序重排窗口（秒）。PDF 第八章细节 1：30~50ms，取中值。
 STREAM_REORDER_WINDOW_S = 0.04
 
-#: VAD 静音自动收尾阈值（秒）。PDF 第四节：800ms~1200ms，取 0.9s。
-STREAM_SILENCE_S = 0.9
+#: VAD 静音自动收尾阈值（秒）。PDF 第四节原建议 800ms~1200ms；
+#: 2026-12-18 真机实测板端 Wi-Fi 偶发丢包时，lwIP TCP RTO=1500ms 的
+#: 一次重传会让上行写阻塞 ~1.5s，固件侧以 2500ms 发送超时等待重传。
+#: 若服务端 0.9s 就判定静音会提前收尾并只拿到 0.1~0.2s 短音频；
+#: 放宽到 3.0s 覆盖一次重传，同时仍由 audio_end/FINAL 正常即时收尾。
+STREAM_SILENCE_S = 3.0
 
 #: 单轮接收队列上限（帧）。PDF 第六章：约 100 帧防堆积。
 STREAM_QUEUE_MAX = 100

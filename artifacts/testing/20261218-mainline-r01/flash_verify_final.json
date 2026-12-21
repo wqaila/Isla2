@@ -1,0 +1,15 @@
+{
+  "built": {
+    "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\ai_pet_badge.bin",
+    "size": 8979552,
+    "sha256": "feb0fac63b832152e7b5847a8e04e513fbeaafeff04e7f2b4ad450da2d8957a1"
+  },
+  "flash_readback": {
+    "path": "D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\flash_app_read_final.bin",
+    "size": 8979552,
+    "sha256": "feb0fac63b832152e7b5847a8e04e513fbeaafeff04e7f2b4ad450da2d8957a1"
+  },
+  "match": true,
+  "bootloader_sha256": "e4b5fb9ea59d44eee3ee9811628229164bf7cbab8be6781bb07b55d1ae05dbe8",
+  "partition_table_sha256": "354646b9e599ca7877ba0a3c98b256900a22c00bef6172ce3b24fd0510a80f23"
+}

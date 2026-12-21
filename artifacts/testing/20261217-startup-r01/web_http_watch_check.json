@@ -1,0 +1,12 @@
+﻿{
+    "run_id":  "20261217-startup-r01",
+    "root_status":  200,
+    "services_status":  200,
+    "launcher_proxy_status":  200,
+    "launcher_proxy_json_valid":  true,
+    "vite_listening":  true,
+    "vite_pid":  24012,
+    "watch_temp_directory_test":  "passed",
+    "watcher_error_log_clean":  true,
+    "test_directory_removed":  true
+}

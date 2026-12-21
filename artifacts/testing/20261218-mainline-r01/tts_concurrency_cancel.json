@@ -1,0 +1,191 @@
+{
+  "started_at_local": "2026-12-18 13:41:28",
+  "text": "你好，今天天气不错。",
+  "concurrency": {
+    "1": {
+      "requested": 1,
+      "ok": 1,
+      "errors": [],
+      "wall_ms": 2350.2,
+      "total_ms_p50": 2345.6,
+      "total_ms_p95": 2345.6,
+      "total_ms_max": 2345.6,
+      "rows": [
+        {
+          "index": 0,
+          "status": 200,
+          "total_ms": 2345.6,
+          "bytes": 117164,
+          "error": null
+        }
+      ]
+    },
+    "2": {
+      "requested": 2,
+      "ok": 2,
+      "errors": [],
+      "wall_ms": 4760.2,
+      "total_ms_p50": 4758.1,
+      "total_ms_p95": 4758.5,
+      "total_ms_max": 4758.5,
+      "rows": [
+        {
+          "index": 0,
+          "status": 200,
+          "total_ms": 4757.8,
+          "bytes": 119084,
+          "error": null
+        },
+        {
+          "index": 1,
+          "status": 200,
+          "total_ms": 4758.5,
+          "bytes": 136364,
+          "error": null
+        }
+      ]
+    },
+    "4": {
+      "requested": 4,
+      "ok": 4,
+      "errors": [],
+      "wall_ms": 8242.4,
+      "total_ms_p50": 5256.2,
+      "total_ms_p95": 8240.4,
+      "total_ms_max": 8240.4,
+      "rows": [
+        {
+          "index": 0,
+          "status": 200,
+          "total_ms": 2571.4,
+          "bytes": 109484,
+          "error": null
+        },
+        {
+          "index": 1,
+          "status": 200,
+          "total_ms": 8240.4,
+          "bytes": 113324,
+          "error": null
+        },
+        {
+          "index": 2,
+          "status": 200,
+          "total_ms": 4377.7,
+          "bytes": 107564,
+          "error": null
+        },
+        {
+          "index": 3,
+          "status": 200,
+          "total_ms": 6134.8,
+          "bytes": 97964,
+          "error": null
+        }
+      ]
+    },
+    "8": {
+      "requested": 8,
+      "ok": 8,
+      "errors": [],
+      "wall_ms": 17711.4,
+      "total_ms_p50": 17704.1,
+      "total_ms_p95": 17707.8,
+      "total_ms_max": 17707.8,
+      "rows": [
+        {
+          "index": 0,
+          "status": 200,
+          "total_ms": 5123.9,
+          "bytes": 94124,
+          "error": null
+        },
+        {
+          "index": 1,
+          "status": 200,
+          "total_ms": 17704.4,
+          "bytes": 130604,
+          "error": null
+        },
+        {
+          "index": 2,
+          "status": 200,
+          "total_ms": 17707.7,
+          "bytes": 119084,
+          "error": null
+        },
+        {
+          "index": 3,
+          "status": 200,
+          "total_ms": 3179.4,
+          "bytes": 103724,
+          "error": null
+        },
+        {
+          "index": 4,
+          "status": 200,
+          "total_ms": 15473.3,
+          "bytes": 96044,
+          "error": null
+        },
+        {
+          "index": 5,
+          "status": 200,
+          "total_ms": 17707.8,
+          "bytes": 119084,
+          "error": null
+        },
+        {
+          "index": 6,
+          "status": 200,
+          "total_ms": 17703.7,
+          "bytes": 115244,
+          "error": null
+        },
+        {
+          "index": 7,
+          "status": 200,
+          "total_ms": 17704.7,
+          "bytes": 136364,
+          "error": null
+        }
+      ]
+    }
+  },
+  "cancel": {
+    "first_payload_before_close_ms": 1812.4,
+    "closed_at_ms": 1812.6,
+    "health_after": {
+      "status": 200,
+      "payload": {
+        "ok": true,
+        "engine": "cosyvoice3",
+        "model": "Fun-CosyVoice3-0.5B-2512",
+        "sample_rate": 24000,
+        "device": "cuda",
+        "gpu": "NVIDIA GeForce RTX 5070",
+        "arch_match": true,
+        "torch": "2.8.0+cu128",
+        "load_s": 10.4,
+        "warmup_s": 4.03,
+        "prompt_cached": true,
+        "voice_id": "elysia",
+        "voices": [
+          {
+            "voice_id": "elysia",
+            "ref_wav": "/mnt/d/xiangmudaima/zjy13/server/characters/voices/elysia/ref_elysia.wav",
+            "is_builtin": false
+          }
+        ]
+      }
+    },
+    "followup": {
+      "index": 99,
+      "status": 200,
+      "total_ms": 2337.9,
+      "bytes": 46124,
+      "error": null
+    }
+  },
+  "finished_at_local": "2026-12-18 13:42:07"
+}

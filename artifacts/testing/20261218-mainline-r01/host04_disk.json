@@ -1,0 +1,25 @@
+{
+  "volume": "D:",
+  "free_bytes_before": 1319265869824,
+  "sequential": {
+    "write_mb_s": 703.12,
+    "write_s": 0.046,
+    "read_mb_s": 2920.4,
+    "read_s": 0.011
+  },
+  "random_read": {
+    "n": 200,
+    "p50_ms": 0.004,
+    "p95_ms": 0.007,
+    "max_ms": 0.032,
+    "iops": 232991.0
+  },
+  "sqlite": {
+    "db": "D:\\xiangmudaima\\artifacts\\testing\\20261218-mainline-r01\\backup_dialogue.db",
+    "n": 50,
+    "p50_ms": 0.002,
+    "p95_ms": 0.004,
+    "max_ms": 0.863
+  },
+  "free_bytes_after": 1319265869824
+}

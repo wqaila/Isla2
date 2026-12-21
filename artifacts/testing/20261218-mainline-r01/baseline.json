@@ -1,0 +1,160 @@
+{
+  "collected_at_local": "2026-12-18T12:45:57+08:00",
+  "endpoints": {
+    "ws_devices": {
+      "url": "http://127.0.0.1:8765/api/devices",
+      "status": 200,
+      "payload": {
+        "server": {
+          "host": "0.0.0.0",
+          "port": 8765,
+          "character_id": "elysia",
+          "character_name": "爱莉希雅",
+          "uptime_s": 87.3,
+          "max_connections": 4,
+          "access_token_required": false,
+          "audio_in_sample_rate": 16000,
+          "audio_in_channels": 4,
+          "audio_out_sample_rate": 24000,
+          "protocol_version": 1,
+          "filler_available": true,
+          "mean_latency_s": null
+        },
+        "clients": [
+          {
+            "session_id": "70feb191013b",
+            "device_id": "ai-pet-badge",
+            "peer": "192.168.43.252:62582",
+            "hello_done": true,
+            "connected_s": 86.1,
+            "state": "idle",
+            "state_elapsed_ms": 86088.4,
+            "turn_id": "",
+            "turn_seq": 0,
+            "is_busy": false,
+            "last_heartbeat_s": 16.6,
+            "heartbeat_ok": true,
+            "audio": {
+              "expect_bytes": 0,
+              "expect_frames": 0,
+              "sent_bytes": 0,
+              "sent_frames": 0,
+              "progress": null,
+              "streaming": true
+            },
+            "filler_session_open": false,
+            "dialogue_turns": 0,
+            "turns_done": 0,
+            "last_asr_text": "",
+            "last_reply_text": "",
+            "timings": {
+              "asr_ms": null,
+              "llm_first_ms": null,
+              "llm_total_ms": null,
+              "tts_first_ms": null,
+              "playback_ms": null
+            },
+            "last_error": null,
+            "errors_recent": []
+          }
+        ],
+        "counters": {
+          "active": 1,
+          "total_connections": 1,
+          "rejected_connections": 0,
+          "total_turns": 0,
+          "total_errors": 0
+        }
+      }
+    },
+    "tts_health": {
+      "url": "http://127.0.0.1:50000/health",
+      "status": 200,
+      "payload": {
+        "ok": true,
+        "engine": "cosyvoice3",
+        "model": "Fun-CosyVoice3-0.5B-2512",
+        "sample_rate": 24000,
+        "device": "cuda",
+        "gpu": "NVIDIA GeForce RTX 5070",
+        "arch_match": true,
+        "torch": "2.8.0+cu128",
+        "load_s": 9.91,
+        "warmup_s": 3.56,
+        "prompt_cached": true,
+        "voice_id": "elysia",
+        "voices": [
+          {
+            "voice_id": "elysia",
+            "ref_wav": "/mnt/d/xiangmudaima/zjy13/server/characters/voices/elysia/ref_elysia.wav",
+            "is_builtin": false
+          }
+        ]
+      }
+    },
+    "memory_health": {
+      "url": "http://127.0.0.1:8766/health",
+      "status": 200,
+      "payload": {
+        "ok": true
+      }
+    }
+  },
+  "hashes": {
+    "ai_pet_badge_app": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\ai_pet_badge.bin",
+      "size": 8979600,
+      "sha256": "0a222ceedba66f68818cd3d89b60f61648d6ae76b990f16813ee0740cfef9b28"
+    },
+    "ai_pet_badge_elf": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\ai_pet_badge.elf",
+      "size": 28184204,
+      "sha256": "7d9e5621c1e5fa3e8df89921db5336cead5e75a19e607749dffb4b4711d7d2a8"
+    },
+    "bootloader": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\bootloader\\bootloader.bin",
+      "size": 22288,
+      "sha256": "e4b5fb9ea59d44eee3ee9811628229164bf7cbab8be6781bb07b55d1ae05dbe8"
+    },
+    "partition_table": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\partition_table\\partition-table.bin",
+      "size": 3072,
+      "sha256": "354646b9e599ca7877ba0a3c98b256900a22c00bef6172ce3b24fd0510a80f23"
+    },
+    "ota_data": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\build\\ota_data_initial.bin",
+      "size": 8192,
+      "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+    },
+    "animations_badge": {
+      "path": "D:\\xiangmudaima\\yuanma\\AI-Pet-Badge-main\\firmware\\ai_pet_badge\\main\\animations.badge",
+      "size": 6898270,
+      "sha256": "3fa945a0418e540cba698b5d5a29c4c21ce932b60218f4f0eaf5421f9510bf8b"
+    },
+    "app_desc": {
+      "path": "D:\\xiangmudaima\\zjy13\\firmware\\build\\zjy13_voice.bin",
+      "size": 974496,
+      "sha256": "ad03eff0e71dd4341bbf5233835da5da86e58d9b77a8119d51f6badd502dace1"
+    }
+  },
+  "models": {
+    "asr_offline": {
+      "path": "D:\\xiangmudaima\\zjy13\\_models\\iic\\speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+      "files": {}
+    },
+    "tts_references": {
+      "server\\characters\\voices\\elysia\\ref_elysia.txt": {
+        "size": 126,
+        "sha256": "42d36065f86ac27cb705f05b7f8718f4ab2c48d6a9817b176122df1066a3a01c"
+      },
+      "server\\characters\\voices\\elysia\\ref_elysia.wav": {
+        "size": 465644,
+        "sha256": "3e0d587c2bd54d7ef061a4a4a53da748228b59f0f78c63ebacd6b519a0e9dbab"
+      }
+    },
+    "character_card": {
+      "path": "D:\\xiangmudaima\\zjy13\\server\\characters\\elysia.yaml",
+      "sha256": "23a90f7bdaf77abe8ae376830e031045e0ed4671afcea62038c58ece9f851097"
+    }
+  }
+}

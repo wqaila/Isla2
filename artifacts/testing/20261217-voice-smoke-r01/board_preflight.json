@@ -1,0 +1,66 @@
+[
+  {
+    "at_utc": "2026-12-17T08:14:58.533326+00:00",
+    "command": null,
+    "duration_s": 2.094000000040978,
+    "bytes": 0,
+    "responses": []
+  },
+  {
+    "at_utc": "2026-12-17T08:15:00.618598+00:00",
+    "command": "STATUS",
+    "duration_s": 2.046000000089407,
+    "bytes": 2637,
+    "responses": [
+      {
+        "type": "BADGE_STATUS",
+        "data": {
+          "character": "elysia",
+          "imu_mode": "shake_only",
+          "orientation_enabled": false,
+          "sd_mounted": true,
+          "standing_idle": false,
+          "clip": "sit",
+          "playing": false,
+          "stage": "idle",
+          "action": "jump",
+          "pending": "",
+          "completed": 5,
+          "late_frames": 1094,
+          "frame_index": 74,
+          "frames": 1103,
+          "touches": 14,
+          "decode_us": 0,
+          "render_us": 12,
+          "peak_render_us": 134738,
+          "heap": 6178091,
+          "min_heap": 6083116,
+          "psram": 6118708,
+          "imu_available": true,
+          "angle": 0.0,
+          "flat": true,
+          "shakes": 0,
+          "dizzy": false
+        }
+      }
+    ]
+  },
+  {
+    "at_utc": "2026-12-17T08:15:02.668080+00:00",
+    "command": "VOICE STATUS",
+    "duration_s": 2.047000000020489,
+    "bytes": 966,
+    "responses": [
+      {
+        "type": "BADGE_VOICE",
+        "data": {
+          "state": "CONNECTING",
+          "connected": false,
+          "turn": "",
+          "recv_frames": 0,
+          "recv_bytes": 0
+        }
+      }
+    ]
+  }
+]

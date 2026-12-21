@@ -20,6 +20,8 @@ void badge_dashboard_weather(float temperature, int code, bool day, time_t obser
 void badge_dashboard_weather_failed(unsigned consecutive_failures);
 void badge_dashboard_set_time(time_t epoch);
 bool badge_dashboard_time_valid(void);
+/* 立即在显示锁内执行一次仪表盘刷新（供录音开始时单次重绘状态栏）。 */
+void badge_dashboard_refresh_now(void);
 void badge_dashboard_status(void);
 void badge_dashboard_snapshot(void);
 void badge_network_start(void);

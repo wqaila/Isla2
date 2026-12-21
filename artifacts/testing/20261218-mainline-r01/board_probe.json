@@ -1,0 +1,176 @@
+{
+  "collected_at_local": "2026-12-18 12:58:51",
+  "status_before": [
+    {
+      "character": "elysia",
+      "imu_mode": "shake_only",
+      "orientation_enabled": false,
+      "sd_mounted": true,
+      "standing_idle": false,
+      "clip": "sit",
+      "playing": false,
+      "stage": "idle",
+      "action": "jump",
+      "pending": "",
+      "completed": 2,
+      "late_frames": 544,
+      "frame_index": 74,
+      "frames": 546,
+      "touches": 2,
+      "decode_us": 0,
+      "render_us": 11,
+      "peak_render_us": 127421,
+      "heap": 6178499,
+      "min_heap": 6086228,
+      "psram": 6119196,
+      "imu_available": true,
+      "angle": 0.0,
+      "flat": true,
+      "shakes": 0,
+      "dizzy": false
+    }
+  ],
+  "dashboard_before": [
+    {
+      "wifi": true,
+      "time_valid": true,
+      "time": "2026-12-18 12:58:28",
+      "rtc": true,
+      "city": "Shenzhen",
+      "weather_valid": true,
+      "temperature": 18.9,
+      "weather_code": 51,
+      "observed": 1797568200,
+      "weather_failures": 0,
+      "name_glyphs": 4
+    }
+  ],
+  "imu": [
+    {
+      "mode": "shake_only",
+      "gyro_enabled": false,
+      "orientation_enabled": false,
+      "sensor_enable": 1,
+      "available": true,
+      "flat": true,
+      "stable": true,
+      "calibrated": false,
+      "angle": 0,
+      "dx": 0,
+      "dy": 0,
+      "lean": 0,
+      "accel_g": [
+        -0.0234,
+        -0.0337,
+        0.9216
+      ],
+      "gyro_rads": [
+        0,
+        0,
+        0
+      ],
+      "gravity": [
+        -0.0226,
+        -0.0343,
+        0.9218
+      ],
+      "shakes": 0,
+      "errors": 0
+    }
+  ],
+  "sd": [
+    {
+      "mounted": true,
+      "readable": true,
+      "format_on_failure": false,
+      "total_bytes": 2677604352,
+      "free_bytes": 97042432,
+      "root_entries": 27,
+      "error": "ESP_OK"
+    }
+  ],
+  "voice_before": [
+    {
+      "state": "IDLE",
+      "connected": true,
+      "turn": "",
+      "recv_frames": 0,
+      "recv_bytes": 0
+    }
+  ],
+  "selftest": [
+    {
+      "failures": 0
+    }
+  ],
+  "benchmark": [
+    {
+      "seconds": 10.037,
+      "frames": 233,
+      "fps": 23.21
+    }
+  ],
+  "render": [
+    {
+      "hud_us": 35,
+      "rotate_us": 2,
+      "compose_us": 33029,
+      "present_us": 8485,
+      "detail_cells": 25419
+    }
+  ],
+  "status_after_bench": [
+    {
+      "character": "elysia",
+      "imu_mode": "shake_only",
+      "orientation_enabled": false,
+      "sd_mounted": true,
+      "standing_idle": false,
+      "clip": "sit",
+      "playing": false,
+      "stage": "idle",
+      "action": "jump",
+      "pending": "",
+      "completed": 2,
+      "late_frames": 716,
+      "frame_index": 74,
+      "frames": 780,
+      "touches": 2,
+      "decode_us": 0,
+      "render_us": 9,
+      "peak_render_us": 127421,
+      "heap": 6177927,
+      "min_heap": 5763632,
+      "psram": 6118624,
+      "imu_available": true,
+      "angle": 0.0,
+      "flat": true,
+      "shakes": 0,
+      "dizzy": false
+    }
+  ],
+  "dashboard_after_bench": [
+    {
+      "wifi": true,
+      "time_valid": true,
+      "time": "2026-12-18 12:58:49",
+      "rtc": true,
+      "city": "Shenzhen",
+      "weather_valid": true,
+      "temperature": 18.9,
+      "weather_code": 51,
+      "observed": 1797568200,
+      "weather_failures": 0,
+      "name_glyphs": 4
+    }
+  ],
+  "voice_after_bench": [
+    {
+      "state": "CONNECTING",
+      "connected": false,
+      "turn": "",
+      "recv_frames": 0,
+      "recv_bytes": 0
+    }
+  ]
+}

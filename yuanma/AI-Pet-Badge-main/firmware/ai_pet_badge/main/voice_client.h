@@ -54,3 +54,6 @@ bool voice_is_started(void);
 
 /** @brief 是否正在播放 TTS 音频（供动画任务避让 DMA 内存）。 */
 bool voice_playing_now(void);
+
+/** @brief 是否正在录音（供动画任务暂停整屏刷新）。 */
+bool voice_recording_now(void);

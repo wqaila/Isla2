@@ -1,0 +1,48 @@
+﻿{
+    "run_id":  "20261217-voice-smoke-r01",
+    "checked_at_local":  "2026-12-17T16:20:40.1053850+08:00",
+    "board":  {
+                  "serial_port":  "COM7",
+                  "status":  {
+                                 "heap_free_bytes":  6178091,
+                                 "min_heap_free_bytes":  6083116,
+                                 "psram_free_bytes":  6118708,
+                                 "stage":  "idle"
+                             },
+                  "observed_at_utc":  "2026-12-17T08:15:02Z",
+                  "voice_status":  {
+                                       "connected":  false,
+                                       "recv_bytes":  0,
+                                       "recv_frames":  0,
+                                       "state":  "CONNECTING"
+                                   },
+                  "serial_device_present":  true
+              },
+    "expected_zjy13_ws":  {
+                              "port":  8765,
+                              "host":  "192.168.43.164",
+                              "http_api_available":  false,
+                              "target_host_is_this_pc_wlan":  true,
+                              "tcp_listening":  false,
+                              "api":  "http://192.168.43.164:8765/api/devices"
+                          },
+    "localhost_ws_api_available":  false,
+    "local_services":  {
+                           "port_50001_listening":  false,
+                           "port_50002":  {
+                                              "module":  "server.asr_service",
+                                              "pid":  24556,
+                                              "role":  "ASR HTTP service, not WebSocket gateway"
+                                          },
+                           "port_50000_listening":  false
+                       },
+    "wsl_websocket_listener_found":  false,
+    "smoke":  {
+                  "tts_requests":  0,
+                  "status":  "BLOCKED",
+                  "audio_sent":  false,
+                  "llm_requests":  0,
+                  "rounds_started":  0
+              },
+    "blocker":  "zjy13 WebSocket gateway /api/devices unavailable; board reports CONNECTING and connected=false"
+}

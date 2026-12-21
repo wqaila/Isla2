@@ -1,0 +1,19 @@
+﻿{
+    "name":  "zjy7_collect_corpus_offline_rerun",
+    "cwd":  "D:\\xiangmudaima\\zjy7",
+    "executable":  "D:\\xiangmudaima\\venv\\Scripts\\python.exe",
+    "arguments":  [
+                      "tests/test_collect_corpus.py"
+                  ],
+    "env":  {
+                "PYTHONDONTWRITEBYTECODE":  "1",
+                "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy7-temp",
+                "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy7-temp"
+            },
+    "started_utc":  "2026-12-16T09:21:42.6669883Z",
+    "ended_utc":  "2026-12-16T09:21:42.7808507Z",
+    "exit_code":  1,
+    "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy7_collect_corpus_offline_rerun.stdout.txt",
+    "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy7_collect_corpus_offline_rerun.stderr.txt",
+    "wrapper_error":  null
+}

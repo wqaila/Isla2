@@ -1,0 +1,15 @@
+  ✓ test_merge_no_concatenation
+  ✓ test_merge_same_line
+  ✓ test_merge_similar_line
+  ✓ test_to_srt_invariants
+  ✓ test_clean_entries
+文本质量过滤：
+  保留 2 条 / 检查 2 条
+台词结果已保存到：D:\xiangmudaima\artifacts\testing\20261216-connected-r01\offline\zjy5-temp\tmphvx2i87t\role_lines.txt（2 句）
+SRT 字幕已保存到：D:\xiangmudaima\artifacts\testing\20261216-connected-r01\offline\zjy5-temp\tmphvx2i87t\role_lines.srt
+jsonl 已保存到：D:\xiangmudaima\artifacts\testing\20261216-connected-r01\offline\zjy5-temp\tmphvx2i87t\role_lines.jsonl（2 条，含 BV/时间/通道/置信度）
+  通道分布：ocr 1、voice 1
+  去重后不同台词：2 句
+  ✓ test_to_jsonl_records_and_run
+
+test_merge_and_srt：通过 6，失败 0

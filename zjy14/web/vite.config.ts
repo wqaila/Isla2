@@ -22,6 +22,9 @@ export default defineConfig(({ mode }) => {
       // 导致 `http://127.0.0.1:5173` 连不上（实测），
       // 而启动脚本和文档里都用 127.0.0.1。注意这只绑本机，不对外暴露。
       host: "127.0.0.1",
+      watch: {
+        ignored: ["**/.*.tmpdir", "**/.*.tmpdir/**"],
+      },
       proxy: {
         // 必须放在 /api 之前：否则 /memory/api/xxx 会被 /api 的规则命中。
         "/memory": {

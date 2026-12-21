@@ -1,0 +1,32 @@
+﻿python.exe : You are offline and the cache for model files in Transformers v4.22.0 has been updated while your local ca
+che seems to be the one of a previous version. It is very likely that all your calls to any `from_pretrained()` method 
+will fail. Remove the offline mode and enable internet connection to have your cache be updated automatically, then you
+ can go back to offline mode.
+所在位置 行:10 字符: 12
++   $output= & $python @args 2>&1
++            ~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (You are offline...o offline mode.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Notice: ffmpeg is not installed. torchaudio is used to load audio
+If you want to use ffmpeg backend to load audio, please install it by:
+	sudo apt install ffmpeg # ubuntu
+	# brew install ffmpeg # mac
+
+0it [00:00, ?it/s]
+0it [00:00, ?it/s]
+There was a problem when trying to write in your cache folder (C:\Users\user\.cache\huggingface\hub). You should set th
+e environment variable TRANSFORMERS_CACHE to a writable directory.
+============================================================
+运行环境
+============================================================
+  torch          : 2.8.0+cu128
+  CUDA 版本      : 12.8
+  CUDA 可用      : True
+  GPU            : NVIDIA GeForce RTX 5070
+  计算能力       : sm_120
+  编译架构列表   : sm_61, sm_70, sm_75, sm_80, sm_86, sm_90, sm_100, sm_120
+  架构匹配       : True
+  FunASR 版本    : 1.4.16
+  实际使用       : GPU
+

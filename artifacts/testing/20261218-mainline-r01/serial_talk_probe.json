@@ -1,0 +1,170 @@
+[
+  {
+    "at": "before talk",
+    "time": "14:14:12",
+    "state": "idle",
+    "connected_s": 49.5,
+    "last_heartbeat_s": 7.4,
+    "errors": []
+  },
+  {
+    "at": "talk+1s",
+    "time": "14:14:13",
+    "state": "idle",
+    "connected_s": 50.7,
+    "last_heartbeat_s": 8.6,
+    "errors": []
+  },
+  {
+    "at": "talk+2s",
+    "time": "14:14:14",
+    "state": "recording",
+    "connected_s": 51.9,
+    "last_heartbeat_s": 0.0,
+    "errors": []
+  },
+  {
+    "at": "talk+3s",
+    "time": "14:14:15",
+    "state": "recording",
+    "connected_s": 53.0,
+    "last_heartbeat_s": 0.2,
+    "errors": []
+  },
+  {
+    "at": "talk+4s",
+    "time": "14:14:17",
+    "state": "recording",
+    "connected_s": 54.1,
+    "last_heartbeat_s": 0.0,
+    "errors": []
+  },
+  {
+    "at": "talk+5s",
+    "time": "14:14:18",
+    "state": "recording",
+    "connected_s": 55.2,
+    "last_heartbeat_s": 0.2,
+    "errors": []
+  },
+  {
+    "at": "talk+6s",
+    "time": "14:14:19",
+    "state": "recording",
+    "connected_s": 56.4,
+    "last_heartbeat_s": 0.5,
+    "errors": []
+  },
+  {
+    "at": "talk+7s",
+    "time": "14:14:20",
+    "state": "recording",
+    "connected_s": 57.5,
+    "last_heartbeat_s": 0.1,
+    "errors": []
+  },
+  {
+    "at": "talk+8s",
+    "time": "14:14:21",
+    "state": "recording",
+    "connected_s": 58.6,
+    "last_heartbeat_s": 0.3,
+    "errors": []
+  },
+  {
+    "at": "talk+9s",
+    "time": "14:14:22",
+    "state": "recording",
+    "connected_s": 59.8,
+    "last_heartbeat_s": 0.0,
+    "errors": []
+  },
+  {
+    "at": "talk+10s",
+    "time": "14:14:23",
+    "state": "recording",
+    "connected_s": 60.9,
+    "last_heartbeat_s": 0.4,
+    "errors": []
+  },
+  {
+    "at": "talk+11s",
+    "time": "14:14:24",
+    "state": "recording",
+    "connected_s": 62.0,
+    "last_heartbeat_s": 0.3,
+    "errors": []
+  },
+  {
+    "at": "talk+12s",
+    "time": "14:14:26",
+    "state": "recording",
+    "connected_s": 63.2,
+    "last_heartbeat_s": 0.5,
+    "errors": []
+  },
+  {
+    "at": "stop+1s",
+    "time": "14:14:27",
+    "state": "llm_processing",
+    "connected_s": 64.3,
+    "last_heartbeat_s": 0.9,
+    "errors": []
+  },
+  {
+    "at": "stop+2s",
+    "time": "14:14:28",
+    "state": "llm_processing",
+    "connected_s": 65.4,
+    "last_heartbeat_s": 2.0,
+    "errors": []
+  },
+  {
+    "at": "stop+3s",
+    "time": "14:14:29",
+    "state": "llm_processing",
+    "connected_s": 66.5,
+    "last_heartbeat_s": 3.1,
+    "errors": []
+  },
+  {
+    "at": "stop+4s",
+    "time": "14:14:30",
+    "state": "llm_processing",
+    "connected_s": 67.6,
+    "last_heartbeat_s": 4.2,
+    "errors": []
+  },
+  {
+    "at": "stop+5s",
+    "time": "14:14:31",
+    "state": "llm_processing",
+    "connected_s": 68.8,
+    "last_heartbeat_s": 5.3,
+    "errors": []
+  },
+  {
+    "at": "stop+6s",
+    "time": "14:14:32",
+    "state": "llm_processing",
+    "connected_s": 69.9,
+    "last_heartbeat_s": 6.5,
+    "errors": []
+  },
+  {
+    "at": "stop+7s",
+    "time": "14:14:34",
+    "state": "tts_processing",
+    "connected_s": 71.2,
+    "last_heartbeat_s": 0.8,
+    "errors": []
+  },
+  {
+    "at": "stop+8s",
+    "time": "14:14:35",
+    "state": "playing",
+    "connected_s": 72.3,
+    "last_heartbeat_s": 2.0,
+    "errors": []
+  }
+]

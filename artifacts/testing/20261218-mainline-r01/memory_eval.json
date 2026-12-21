@@ -1,0 +1,29 @@
+{
+  "total": 48,
+  "extract_cases": 28,
+  "retrieve_cases": 20,
+  "extract": {
+    "tp": 20,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+  },
+  "retrieval": {
+    "recall_at_1": 1.0,
+    "recall_at_3": 1.0,
+    "mrr": 1.0,
+    "negative_accuracy": 1.0
+  },
+  "thresholds": {
+    "extract_precision": 0.85,
+    "extract_recall": 0.85,
+    "recall_at_3": 0.9,
+    "negative_accuracy": 0.9,
+    "min_cases": 40
+  },
+  "failures_threshold": [],
+  "passed": true,
+  "failures": []
+}

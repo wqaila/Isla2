@@ -1,0 +1,11 @@
+  ✓ test_read_lines_basic
+  ✓ test_read_lines_empty_warns
+  ✓ test_read_lines_applies_term_fix
+  ✓ test_collect_from_dir_merges_sorted
+  ✓ test_collect_from_dir_skips_non_txt_and_subdirs
+  ✓ test_collect_from_dir_handles_empty_dir
+  ✓ test_collect_from_dir_reports_per_file
+  ✓ test_find_src_dir_mode
+  ✓ test_find_src_missing
+
+test_collect_corpus：通过 9，失败 0

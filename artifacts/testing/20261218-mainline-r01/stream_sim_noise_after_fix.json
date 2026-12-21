@@ -1,0 +1,23 @@
+{
+  "url": "ws://127.0.0.1:8765/",
+  "turns": [
+    {
+      "turn": 1,
+      "frames": 10,
+      "bytes": 32000,
+      "upload_s": 0.001,
+      "asr_ready_s": 0.081,
+      "ok": true
+    }
+  ],
+  "message_types": [
+    "asr_final",
+    "binary",
+    "llm_start",
+    "playback_start",
+    "server_hello",
+    "session_start"
+  ],
+  "frames": 10,
+  "bytes": 32000
+}

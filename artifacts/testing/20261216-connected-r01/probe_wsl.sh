@@ -1,0 +1,2 @@
+source /home/user/cosyvoice-venv/bin/activate
+python -c 'import json, torch; r={"torch":torch.__version__,"cuda_runtime":torch.version.cuda,"cuda_available":torch.cuda.is_available(),"device":torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,"capability":torch.cuda.get_device_capability(0) if torch.cuda.is_available() else None,"architecture_list":torch.cuda.get_arch_list() if torch.cuda.is_available() else [],"memory_total_bytes":torch.cuda.get_device_properties(0).total_memory if torch.cuda.is_available() else None}; print(json.dumps(r,indent=2))'

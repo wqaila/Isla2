@@ -387,7 +387,28 @@ static void animation_task(void *arg)
     int64_t active_benchmark=0;
     uint32_t benchmark_frames=0;
     int64_t deadline=esp_timer_get_time();
+    bool voice_was_recording=false;
+    float scene_dx=0, scene_dy=0, scene_lean=0, scene_orientation=0, scene_strength=0, scene_phase=0;
     while (true) {
+        /* 录音期间暂停动画整屏合成。QSPI 屏没有接出 TE 信号，
+         * 适配器只能走 NONE 的部分刷新路径；录音时继续交换整屏图像
+         * 会在音频/网络负载上升时放大条纹与错位。进入录音只立即刷新
+         * 一次仪表盘并重绘一帧（显示“在听你说”），之后保持画面不动，
+         * 松手后再恢复动画。 */
+        if (voice_recording_now()) {
+            if (!voice_was_recording) {
+                badge_dashboard_refresh_now();
+                badge_scene_present(actor, false, scene_dx, scene_dy, scene_lean,
+                                    scene_orientation, scene_strength, scene_phase);
+                voice_was_recording=true;
+            }
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+        if (voice_was_recording) {
+            voice_was_recording=false;
+            deadline=esp_timer_get_time();
+        }
         int64_t now=esp_timer_get_time();
         uint32_t request=BADGE_NO_ACTION;
         int64_t benchmark;
@@ -453,6 +474,8 @@ static void animation_task(void *arg)
             phase=(now-benchmark)*0.000001f;
             strength=1; lean=6*sinf(phase*9); dx=1.5f*sinf(phase*7);
         }
+        scene_dx=dx; scene_dy=dy; scene_lean=lean; scene_orientation=orientation;
+        scene_strength=strength; scene_phase=phase;
         if (badge_scene_present(actor,pose_changed,dx,dy,lean,orientation,strength,phase)) ++displayed_frames;
         render_time_us=esp_timer_get_time()-started;
         if (render_time_us>peak_render_time_us) peak_render_time_us=render_time_us;

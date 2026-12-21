@@ -1,0 +1,85 @@
+﻿{
+    "batch":  "20261216-connected-r01",
+    "scope":  "offline unit/regression tests only",
+    "updated_utc":  "2026-12-16T09:17:26.9170397Z",
+    "commands":  [
+                     {
+                         "name":  "zjy13_offline_pytest",
+                         "cwd":  "D:\\xiangmudaima\\zjy13",
+                         "executable":  "D:\\xiangmudaima\\zjy13\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13-temp"
+                                 },
+                         "started_utc":  "2026-12-16T09:14:39.2232138Z",
+                         "ended_utc":  "2026-12-16T09:14:39.3354362Z",
+                         "exit_code":  9009,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13_offline_pytest.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13_offline_pytest.stderr.txt",
+                         "launch_error":  "Python 3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)] on win32"
+                     },
+                     {
+                         "name":  "zjy13_offline_pytest",
+                         "cwd":  "D:\\xiangmudaima\\zjy13",
+                         "executable":  "D:\\xiangmudaima\\zjy13\\.venv\\Scripts\\python.exe",
+                         "arguments":  [
+                                           "-m",
+                                           "pytest",
+                                           "-q",
+                                           "-p",
+                                           "no:cacheprovider",
+                                           "--basetemp",
+                                           "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13-pytest-tmp",
+                                           "tests/test_adapter.py",
+                                           "tests/test_audio_utils.py",
+                                           "tests/test_board_soak.py",
+                                           "tests/test_character.py",
+                                           "tests/test_client.py",
+                                           "tests/test_config.py",
+                                           "tests/test_config_artifacts.py",
+                                           "tests/test_filler_early_done.py",
+                                           "tests/test_firmware_protocol.py",
+                                           "tests/test_guards.py",
+                                           "tests/test_history_store.py",
+                                           "tests/test_integration_fixes.py",
+                                           "tests/test_memory.py",
+                                           "tests/test_memory_api.py",
+                                           "tests/test_memory_eval.py",
+                                           "tests/test_playback_prebuffer.py",
+                                           "tests/test_protocol.py",
+                                           "tests/test_proxy_fallback.py",
+                                           "tests/test_retrieval.py",
+                                           "tests/test_session.py",
+                                           "tests/test_stuck_response_fix.py",
+                                           "tests/test_stream_protocol.py",
+                                           "tests/test_streaming_tts.py",
+                                           "tests/test_text_display_fix.py",
+                                           "tests/test_text_utils.py",
+                                           "tests/test_tts_client.py",
+                                           "tests/test_tts_params.py",
+                                           "tests/test_turn_metrics.py",
+                                           "tests/test_voice.py",
+                                           "tests/test_voice_touch_fix.py",
+                                           "tests/test_web_demo_character.py",
+                                           "tests/test_ws_audio.py",
+                                           "tests/test_ws_states.py",
+                                           "tests/test_wetext_offline.py"
+                                       ],
+                         "env":  {
+                                     "PYTHONDONTWRITEBYTECODE":  "1",
+                                     "TEMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13-temp",
+                                     "TMP":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13-temp"
+                                 },
+                         "started_utc":  "2026-12-16T09:17:01.0235646Z",
+                         "ended_utc":  "2026-12-16T09:17:26.9170397Z",
+                         "exit_code":  0,
+                         "stdout_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13_offline_pytest.stdout.txt",
+                         "stderr_file":  "D:\\xiangmudaima\\artifacts\\testing\\20261216-connected-r01\\offline\\zjy13_offline_pytest.stderr.txt",
+                         "launcher_error":  null
+                     }
+                 ]
+}

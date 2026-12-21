@@ -1,0 +1,85 @@
+﻿{
+    "at_utc":  "2026-12-16T09:36:16.8378625+00:00",
+    "cpu":  {
+                "Name":  "Intel(R) Core(TM) Ultra 7 265K",
+                "NumberOfCores":  20,
+                "NumberOfLogicalProcessors":  20,
+                "MaxClockSpeed":  3900
+            },
+    "memory":  [
+                   {
+                       "Capacity":  17179869184,
+                       "ConfiguredClockSpeed":  5600,
+                       "Manufacturer":  "Kingston",
+                       "PartNumber":  "CBD56U46BS8HA-16    "
+                   },
+                   {
+                       "Capacity":  17179869184,
+                       "ConfiguredClockSpeed":  5600,
+                       "Manufacturer":  "Kingston",
+                       "PartNumber":  "CBD56U46BS8HA-16    "
+                   }
+               ],
+    "os":  {
+               "Caption":  "Microsoft Windows 11 家庭中文版",
+               "Version":  "10.0.26100",
+               "BuildNumber":  "26100",
+               "OSArchitecture":  "64 位",
+               "FreePhysicalMemory":  12700188,
+               "TotalVisibleMemorySize":  33268132
+           },
+    "disk":  {
+                 "Model":  "HP SSD FX900 M.2 2TB",
+                 "Size":  2048407280640,
+                 "InterfaceType":  "SCSI"
+             },
+    "volumes":  {
+                    "DriveLetter":  "D",
+                    "FileSystem":  "NTFS",
+                    "Size":  1511081897984,
+                    "SizeRemaining":  1317044658176
+                },
+    "network":  [
+                    {
+                        "Name":  "vEthernet (WSL (Hyper-V firewall))",
+                        "InterfaceDescription":  "Hyper-V Virtual Ethernet Adapter",
+                        "Status":  "Up",
+                        "LinkSpeed":  "10 Gbps"
+                    },
+                    {
+                        "Name":  "vEthernet (FSE HostVnic)",
+                        "InterfaceDescription":  "Hyper-V Virtual Ethernet Container Adapter",
+                        "Status":  "Up",
+                        "LinkSpeed":  "10 Gbps"
+                    },
+                    {
+                        "Name":  "以太网",
+                        "InterfaceDescription":  "Realtek Gaming 2.5GbE Family Controller",
+                        "Status":  "Disconnected",
+                        "LinkSpeed":  "0 bps"
+                    },
+                    {
+                        "Name":  "WLAN",
+                        "InterfaceDescription":  "Realtek 8851BU Wireless LAN WiFi 6 USB NIC",
+                        "Status":  "Up",
+                        "LinkSpeed":  "86.7 Mbps"
+                    }
+                ],
+    "serial":  [
+                   {
+                       "DeviceID":  "COM1",
+                       "Name":  "通信端口 (COM1)",
+                       "PNPDeviceID":  "ACPI\\PNP0501\\0"
+                   },
+                   {
+                       "DeviceID":  "COM2",
+                       "Name":  "通信端口 (COM2)",
+                       "PNPDeviceID":  "ACPI\\PNP0501\\1"
+                   },
+                   {
+                       "DeviceID":  "COM7",
+                       "Name":  "USB 串行设备 (COM7)",
+                       "PNPDeviceID":  "USB\\VID_303A\u0026PID_1001\u0026MI_00\\6\u00262F0D43B\u00260\u00260000"
+                   }
+               ]
+}
