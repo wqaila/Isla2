@@ -387,11 +387,11 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 |---|---|
 | [`yuanma/README.md`](yuanma/README.md) | 原厂固件源码说明（板子上实际运行的 `ai_pet_badge` 固件来源），含上游 8 篇文档索引 |
 | [`zjy12/README.md`](zjy12/README.md) | 设计决策与问题台账索引 |
-| [`zjy13/docs/README.md`](zjy13/docs/README.md) | zjy13 技术文档本地索引（30 篇 + [`asr/README.md`](zjy13/asr/README.md)） |
+| [`zjy13/docs/README.md`](zjy13/docs/README.md) | zjy13 技术文档本地索引（41 篇 + [`asr/README.md`](zjy13/asr/README.md)） |
 | [`zjy14/docs/`](zjy14/docs/) | zjy14 技术文档（31 篇）：音色诊断、情绪验证、Phase 报告、真机联调、集成审计 |
 | [`zjy11/README.md`](zjy11/README.md) | zjy11 项目说明；第 0 节是该项目的文档索引（9 篇 docs + [`RUNNING.md`](zjy11/RUNNING.md) + [`firmware/README.md`](zjy11/firmware/README.md) |
 
-### zjy13 技术文档（[`zjy13/docs/`](zjy13/docs/)，共 33 篇）
+### zjy13 技术文档（[`zjy13/docs/`](zjy13/docs/)，共 41 篇）
 
 **🗓 工作记录**
 
