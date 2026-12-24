@@ -602,7 +602,8 @@ TTSController（选引擎 · 失败降级 · 音频缓存）
 按 `sha256(文本 + 引擎 + 音色 + 语速)` 落盘到 `data/tts_cache/`，
 同一句话反复播放只合成一次。超出 `tts_cache_max_mb` 按「最久未使用」清理。
 
-音频通过 `/tts_cache/` 静态挂载直接提供，客户端拿到 URL 就能播。
+音频通过 `/tts_cache/` **签名路由**提供（不是静态挂载）：未设置 `api_token` 时保持裸 URL；
+设置 Token 后，接口返回的 URL 自带 `?exp=...&sig=...`，过期或签名不符会返回 401，客户端应直接使用接口返回值。
 
 ### 面板上的用法
 
@@ -790,7 +791,11 @@ API_TOKEN = ""              # 留空 = 不需要认证（局域网推荐）
 curl -H "Authorization: Bearer <your-token>" http://localhost:8080/api/status
 ```
 
-> 💡 以下端点**不需要认证**：首页 `/`、健康检查 `/health`、管理面板 `/dashboard`、静态文件 `/static/*`、WebSocket `/ws/*`、接口文档 `/docs`
+> 💡 以下端点**不需要认证**：首页 `/`、健康检查 `/health`、管理面板 `/dashboard`、静态文件 `/static/*`、接口文档 `/docs`。
+>
+> ⚠️ **WebSocket 也受 Token 保护**：`/ws/chat` 与 `/ws/logs` 在设置 `api_token` 后需在握手时携带令牌
+> （`Sec-WebSocket-Protocol: bearer.<token>`、`?token=<token>` 或 `Authorization: Bearer <token>`），
+> 未带令牌会被拒绝；`/ws/logs` 同样校验，避免聊天正文泄露。
 
 ### 速率限制
 
@@ -896,7 +901,7 @@ bash install.sh
 | Android 网络 | OkHttp WebSocket（WS/WSS 双协议 + 自动重连） |
 | 消息协议 | JSON over WebSocket（实时流式输出） |
 | 消息功能 | 复制/重发/重新生成/状态指示 |
-| 用户学习 | 记忆神经网络 + LLM 辅助分析 + 多用户隔离 |
+| 用户学习 | 记忆神经网络 + LLM 辅助分析 + 按 `device_id` 分文件隔离（非账号级安全边界） |
 | 配置持久化 | JSON 文件运行时配置持久化 |
 | 主题风格 | 爱莉希雅粉色系（深色/浅色双主题） |
 | 数据持久化 | SharedPreferences（聊天记录/配置/主题） |
@@ -907,10 +912,12 @@ bash install.sh
 
 | 表名 | 说明 |
 |------|------|
-| `chat_sessions` | 聊天会话（设备、连接方式、消息数） |
+| `chat_sessions` | 聊天会话（设备、连接方式、消息数、标题 `title`） |
 | `chat_messages` | 聊天消息（角色、内容、token 数、响应时间） |
 | `connection_logs` | 连接日志（设备、IP、事件） |
 | `system_logs` | 系统日志（级别、分类、消息） |
+
+> 使用 `PRAGMA user_version` 做顺序迁移（当前 v1：`chat_sessions.title`）；全新库建表时直接带最新字段。
 
 ### 记忆存储
 
@@ -924,7 +931,7 @@ bash install.sh
 | 文件 | 说明 |
 |------|------|
 | `server/data/user_learning/user_profile.json` | 用户画像（默认设备） |
-| `server/data/user_learning/profile_{device_id}.json` | 多设备独立画像 |
+| `server/data/user_learning/profile_{device_id}.json` | 按 `device_id` 分文件隔离的画像（客户端自报，不是鉴权边界） |
 | `server/data/runtime_config.json` | 运行时配置持久化 |
 
 ## 依赖环境
@@ -940,7 +947,7 @@ bash install.sh
 ```
 fastapi, uvicorn, httpx, pydantic, websockets    # 核心服务
 cryptography                                      # 加密支持
-slowapi                                            # 速率限制
+# 速率限制为手写实现，不依赖 slowapi
 ```
 
 > 💡 可选记忆后端依赖：
@@ -1239,9 +1246,9 @@ cd server
 | `tests/test_stream_truncation.py` | 14 项 流式截断逻辑 | 否 |
 | `tests/test_lifespan_smoke.py` | 7 项 启动与优雅关闭 | 否 |
 | `tests/test_data_retention.py` | 14 项 数据保留（**在临时库上跑**） | 否 |
-| `tests/test_tts.py` | 44 项 语音合成（缓存键 / SAPI 真实合成 / 失败降级 / API 端点 / 静态挂载） | 否 |
-| `tests/test_reliability.py` | 28 项 就绪探针 / 并发闸门 / WS 鉴权 | 部分 |
-| `tests/test_chat_e2e.py` | 12 项 端到端对话（真实模型） | 是 |
+| `tests/test_tts.py` | 54 项 语音合成（缓存键 / StubEngine 契约 / SAPI/edge 能力探测与降级 / API 端点 / 签名缓存路由；edge 不可达时 1 项 SKIP） | 否 |
+| `tests/test_reliability.py` | 21 项离线（就绪探针 / 并发闸门 / WS 鉴权）；另有 8 项真实模型用例在 Ollama 可用时执行 | 部分 |
+| `tests/test_chat_e2e.py` | 12 项 端到端对话（真实模型；Ollama 未运行时整体跳过） | 是 |
 
 说明：
 
@@ -1255,4 +1262,13 @@ cd server
 ## 关于 `website/`
 
 `website/` 是**独立的静态展示站，后端不提供**（后端只挂载 `server/static/`）。
-详见 `website/README.md`。
+详见 [`website/README.md`](website/README.md)。
+
+## 子目录文档
+
+| 目录 | 文档 | 内容 |
+|---|---|---|
+| [`android/`](android/) | [`README.md`](android/README.md) | Android 客户端（Kotlin + Compose）的构建与结构 |
+| [`rpi_client/`](rpi_client/) | [`README.md`](rpi_client/README.md) | 树莓派终端客户端用法 |
+| [`website/`](website/) | [`README.md`](website/README.md) | 独立静态展示站 |
+| [`docs/specs/`](docs/specs/) | [`2026-10-19-friend-companion-cloud-design.md`](docs/specs/2026-10-19-friend-companion-cloud-design.md) | 「朋友型角色 + 云端接入」设计规格（**设计稿，尚未实现**） |

@@ -63,5 +63,10 @@ python3 elysia_cli.py
 - 树莓派已安装 Raspberry Pi OS（Python 3.7+）
 - PC 端服务器已启动（`python server/main.py`）
 - 树莓派和 PC 在同一局域网
+- 如果 PC 端设置了 `api_token`，需在树莓派环境变量中配置同名令牌，否则 WebSocket 握手会被拒绝：
+  ```bash
+  export ELYSIA_TOKEN=<与服务端 api_token 相同>
+  ```
+  不要把令牌写进脚本或提交到仓库；`elysia_cli.py` 会把它附加到 `/ws/chat` 连接。
 - 图形界面版需要连接显示器（HDMI）或使用 VNC
 - 命令行版支持 SSH 远程连接
