@@ -6,10 +6,11 @@ Cookie 管理模块
 支持手动和自动获取 Bilibili Cookie
 """
 
+import json
 import os
-import re
 import time
-from typing import Optional, Dict, List
+import urllib.request
+from typing import Dict, List, Tuple
 
 
 class CookieManager:
@@ -43,54 +44,36 @@ class CookieManager:
         """)
     
     def get_cookies_from_playwright(self) -> bool:
-        """使用 Playwright 自动获取 Cookie"""
-        try:
-            from playwright.sync_api import sync_playwright
-            
-            print("\n正在启动浏览器...")
-            
-            with sync_playwright() as p:
-                # 启动浏览器
-                browser = p.chromium.launch(headless=False)
-                context = browser.new_context(
-                    user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                )
-                page = context.new_page()
-                
-                print("请手动登录 Bilibili 账号...")
-                print("登录完成后，请关闭浏览器窗口")
-                
-                # 访问 Bilibili
-                page.goto("https://www.bilibili.com", wait_until='networkidle')
-                
-                # 等待用户登录
-                while True:
-                    # 检查是否已登录
-                    cookie_names = [c['name'] for c in context.cookies()]
-                    if 'SESSDATA' in cookie_names:
-                        print("✓ 检测到登录状态")
-                        break
-                    
-                    time.sleep(1)
-                
-                # 等待用户确认
-                print("\n登录成功！正在获取 Cookie...")
-                time.sleep(3)  # 等待用户关闭浏览器
-                
-                # 获取 Cookie
-                cookies = context.cookies()
-                
-                # 保存到文件
-                self._save_cookies(cookies)
-                
-                browser.close()
-                
-                print(f"✓ Cookie 已保存到：{self.cookie_path}")
-                return True
-                
-        except Exception as e:
-            print(f"✗ 获取 Cookie 失败：{e}")
-            return False
+        """【已屏蔽】自动获取 Cookie —— 请改用手动粘贴。
+
+        ⚠️ **为什么屏蔽**（2026-10-12）：
+        这条路要**弹出可见浏览器窗口让用户手动登录**，在无 GUI / 沙箱环境
+        里根本走不通；而且本机**没装 Playwright 浏览器**，调用只会抛
+        `No module named 'playwright'` 或 `Executable doesn't exist`，看起来像 bug。
+
+        而且它本来就是个**死代码**：全项目**没有任何调用点**，
+        所以屏蔽它不会改变任何现有行为。
+
+        【改用哪种方式】
+        手动粘贴 Cookie 字符串（推荐，最可靠）：
+
+            cookie_manager.set_cookie("SESSDATA=xxx; bili_yct=yyy; DedeUserID=123")
+
+        或走交互菜单：「6. 配置设置」→「1. 设置 Cookie」。
+        获取方法：浏览器登录 B 站 → F12 → Network → 任意请求 → 复制请求头里的
+        Cookie 值（至少要有 `SESSDATA`）。
+
+        【为什么保留方法签名而不删掉】
+        1. 想启用的人能一眼看到这里曾经怎么实现；
+        2. 避免任何外部调用因 `AttributeError` 直接崩。
+        """
+        print("\n⚠️ 自动获取 Cookie 已屏蔽（那条路需要弹出浏览器手动登录，")
+        print("   在无界面环境里不可用）。请改用手动粘贴：")
+        print("\n   方法一：交互菜单 →「6. 配置设置」→「1. 设置 Cookie」")
+        print("   方法二：代码里调用 set_cookie(\"SESSDATA=xxx; bili_jct=yyy; ...\")")
+        print("\n   获取 Cookie：浏览器登录 B 站 → F12 → Network → 任意请求")
+        print("   → 请求头里的 Cookie 值（至少要有 SESSDATA）。")
+        return False
     
     def _save_cookies(self, cookies: List[Dict]):
         """保存 Cookie 到文件"""
@@ -147,6 +130,80 @@ class CookieManager:
                 print(f"读取 Cookie 失败：{e}")
         return cookies
     
+    @staticmethod
+    def _build_opener():
+        """绕开系统代理：本机请求 B 站不该走系统代理。
+
+        ⚠️ 同 `zjy9/server/ollama_client` 的教训（没关 `trust_env` 时
+        系统代理会把**本机**请求也劫持，报错完全看不出原因）：
+        `urllib` 默认会读 `http_proxy` 等环境变量，这里显式清空。
+        """
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def check_cookie_online(self, opener=None, timeout: int = 15) -> Tuple[bool, str]:
+        """联网检查 Cookie **是否还有效**（返回 ``(ok, 说明)``）。
+
+        【为什么需要它】
+        `is_logged_in()` 只做**本地**判断（文件里有没有 `SESSDATA` 这个字符串），
+        它**证明不了 Cookie 还有效**。而 Cookie 过期后 B 站接口**不报错**，
+        只是静默返回未登录结果 —— 表现为「字幕全都探测不到」，
+        看起来像风控或接口改版，很难联想到是 Cookie 过期。
+
+        【为什么要把「网络故障」和「Cookie 失效」分开】
+        两者都返回 `False`，但**提示完全不同**：
+        网络不通时让用户去重新登录是白费功夫，而且会掩盖真实问题。
+        所以网络异常的消息里**不出现「失效」字样**。
+
+        :param opener: 可注入（测试用），需提供 ``open(url, timeout=)``
+        :param timeout: 单次请求超时
+        """
+        if not os.path.exists(self.cookie_path):
+            return False, f"Cookie 文件不存在：{self.cookie_path}"
+
+        cookies = self.get_cookie_dict()
+        if "SESSDATA" not in cookies:
+            return False, ("Cookie 里没有 SESSDATA —— 这个文件多半只是"
+                           "游客标识，不是登录凭据")
+
+        cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
+        req = urllib.request.Request(
+            "https://api.bilibili.com/x/web-interface/nav",
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36",
+                "Referer": "https://www.bilibili.com",
+                "Cookie": cookie_str,
+            },
+        )
+
+        opener = opener or self._build_opener()
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except Exception as e:
+            # ⚠️ 措辞刻意避开「失效」：这是网络问题，不是凭据问题
+            return False, f"网络/请求失败，无法确认 Cookie 状态：{e}"
+
+        code = data.get("code")
+        payload = data.get("data") or {}
+
+        if code == 0 and payload.get("isLogin"):
+            name = payload.get("uname") or "（未返回用户名）"
+            return True, f"Cookie 有效，当前登录：{name}"
+
+        # ⚠️ 只有这两种情况才算「Cookie 失效」：
+        #   ① 接口明确说未登录（-101）
+        #   ② code==0 但 isLogin 为假
+        # **不能**把「任何非 0 code 且 data 为空」都归为失效 ——
+        # 例如 -352 是**风控**，把风控说成「Cookie 过期」会让用户
+        # 白白去重新登录，而真实原因是请求被风控拦了。
+        if code == -101 or (code == 0 and not payload.get("isLogin")):
+            return False, ("Cookie 已失效 / 未登录（服务端这么说，"
+                           "文件里虽然有 SESSDATA 但已经过期了）")
+
+        return False, (f"接口返回错误：code={code} "
+                       f"{data.get('message') or ''}").strip()
+
     def clear_cookie(self):
         """清除 Cookie"""
         if os.path.exists(self.cookie_path):

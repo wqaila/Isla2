@@ -13,26 +13,35 @@ import time
 import urllib.request
 import urllib.parse
 import ssl
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Any, Optional, List, Dict, Tuple
 from datetime import datetime
+
+try:
+    from .wbi import build_signed_query
+except ImportError:  # 直接以脚本方式运行本文件时回退
+    from wbi import build_signed_query
 
 
 class SubtitleExtractor:
     """Bilibili AI 字幕提取器"""
     
-    def __init__(self, cookie_path: str = None, output_dir: str = "downloads"):
+    def __init__(self, cookie_path: str = None, output_dir: str = "downloads",
+                 verify_ssl: bool = True):
         """
         :param cookie_path: Cookie 文件路径
         :param output_dir: 输出目录
+        :param verify_ssl: 是否校验 HTTPS 证书（默认校验，仅在明确要求时关闭）
         """
         self.cookie_path = cookie_path
         self.output_dir = output_dir
         self.cookies = self._load_cookies()
         
-        # SSL 上下文（跳过证书验证）
+        # SSL 上下文（默认校验证书）
         self.ssl_context = ssl.create_default_context()
-        self.ssl_context.check_hostname = False
-        self.ssl_context.verify_mode = ssl.CERT_NONE
+        if not verify_ssl:
+            # 仅在显式关闭时才跳过证书验证
+            self.ssl_context.check_hostname = False
+            self.ssl_context.verify_mode = ssl.CERT_NONE
     
     def _load_cookies(self) -> Dict[str, str]:
         """从 Cookie 文件加载 Cookie"""
@@ -65,6 +74,241 @@ class SubtitleExtractor:
         
         return None
     
+    def _get_video_info(self, video_id: str) -> Tuple[Optional[int], Optional[int]]:
+        """
+        通过 view 接口获取视频的 aid 与 cid
+        :return: (aid, cid)，失败时返回 (None, None)
+        """
+        api_url = f"https://api.bilibili.com/x/web-interface/view?bvid={video_id}"
+        
+        try:
+            req = urllib.request.Request(
+                api_url,
+                headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'Referer': 'https://www.bilibili.com',
+                }
+            )
+            if self.cookies:
+                cookie_str = '; '.join(f"{k}={v}" for k, v in self.cookies.items())
+                req.add_header('Cookie', cookie_str)
+            
+            with urllib.request.urlopen(req, timeout=30, context=self.ssl_context) as response:
+                data = json.loads(response.read().decode('utf-8'))
+            
+            if data.get('code') != 0:
+                print(f"  获取视频信息失败：{data.get('message', '未知错误')}")
+                return None, None
+            
+            info = data.get('data', {})
+            return info.get('aid'), info.get('cid')
+        except Exception as e:
+            print(f"  获取视频信息失败：{e}")
+            return None, None
+
+    def _http_get_json(self, url: str, referer: str = "https://www.bilibili.com") -> Any:
+        """带 Cookie/UA 的 GET，返回解析后的 JSON。失败时抛异常。"""
+        req = urllib.request.Request(
+            url,
+            headers={
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Referer': referer,
+            }
+        )
+        if self.cookies:
+            cookie_str = '; '.join(f"{k}={v}" for k, v in self.cookies.items())
+            req.add_header('Cookie', cookie_str)
+
+        with urllib.request.urlopen(req, timeout=30, context=self.ssl_context) as response:
+            return json.loads(response.read().decode('utf-8'))
+
+    @staticmethod
+    def _pick_best_subtitle(subtitles: List[Dict]) -> Optional[Dict]:
+        """从字幕列表里挑一条最合适的。
+
+        一个视频可能同时挂着多种语言（`lan` 字段），优先要中文 ——
+        尤其是 AI 中文（`ai-zh`），它是本轮采集最想要的来源。
+        """
+        if not subtitles:
+            return None
+
+        priority = ["ai-zh", "zh-CN", "zh-Hans", "zh", "zh-Hant", "ai-en", "en"]
+
+        def rank(item: Dict) -> int:
+            lang = str(item.get("lan") or item.get("lang") or "")
+            try:
+                return priority.index(lang)
+            except ValueError:
+                return len(priority)
+
+        return sorted(subtitles, key=rank)[0]
+
+    def _get_player_subtitles(self, video_id: str) -> Dict[str, Any]:
+        """查询播放器接口里的字幕列表。
+
+        :return: {"aid":.., "cid":.., "subtitles":[...], "error":..}
+        """
+        result: Dict[str, Any] = {"aid": None, "cid": None, "subtitles": [], "error": None}
+
+        aid, cid = self._get_video_info(video_id)
+        result["aid"], result["cid"] = aid, cid
+        if not cid:
+            result["error"] = "无法获取视频 cid"
+            return result
+
+        try:
+            query = build_signed_query(
+                {"cid": cid, "aid": aid or 0, "bvid": video_id},
+                ssl_context=self.ssl_context,
+                headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'Referer': 'https://www.bilibili.com',
+                }
+            )
+        except Exception as e:
+            result["error"] = f"WBI 签名失败：{e}"
+            return result
+
+        try:
+            data = self._http_get_json(
+                f"https://api.bilibili.com/x/player/wbi/v2?{query}"
+            )
+        except Exception as e:
+            result["error"] = f"字幕接口请求失败：{e}"
+            return result
+
+        if data.get("code") != 0:
+            result["error"] = data.get("message", "未知错误")
+            return result
+
+        subtitle = data.get("data", {}).get("subtitle", {}) or {}
+        result["subtitles"] = subtitle.get("list", []) or []
+        return result
+
+    def probe_subtitle(self, video_url: str, quiet: bool = True) -> Dict[str, Any]:
+        """**只探测**视频有没有字幕，不下载视频、不落盘。
+
+        这是批量收割的第一步：先花一个请求问清楚「有没有」，命中的才值得取正文。
+        """
+        info: Dict[str, Any] = {
+            "bvid": None, "aid": None, "cid": None,
+            "has_subtitle": False, "subtitle_count": 0,
+            "lang": None, "ai_type": None, "lan_doc": None,
+            "subtitle_url": None, "error": None,
+        }
+
+        video_id = self._get_video_id(video_url)
+        info["bvid"] = video_id
+        if not video_id:
+            info["error"] = "无法从 URL 提取视频 ID"
+            return info
+
+        player = self._get_player_subtitles(video_id)
+        info["aid"], info["cid"] = player["aid"], player["cid"]
+        info["error"] = player["error"]
+
+        subs = player["subtitles"]
+        info["subtitle_count"] = len(subs)
+        best = self._pick_best_subtitle(subs)
+        if best:
+            info.update(
+                has_subtitle=True,
+                lang=best.get("lan"),
+                ai_type=best.get("ai_type"),
+                lan_doc=best.get("lan_doc"),
+                subtitle_url=best.get("subtitle_url"),
+            )
+        elif not quiet and not info["error"]:
+            info["error"] = None
+
+        return info
+
+    def _fetch_subtitle_body(self, subtitle_url: str) -> List[Dict]:
+        """拉取字幕正文（B 站的 json 字幕，body 里是逐句 from/to/content）。"""
+        data = self._http_get_json(subtitle_url)
+        if isinstance(data, dict):
+            return data.get("body", []) or []
+        return []
+
+    def fetch_subtitle_entries(self, video_url: str = None, subtitle_url: str = None,
+                               info: Dict[str, Any] = None) -> Tuple[List[Dict], Dict[str, Any]]:
+        """取回一个字幕的全部句子（结构化，保留时间轴）。
+
+        :return: (entries, meta) —— entries 每项 ``{"text","start","end"}``；
+                 meta 与 probe_subtitle() 的返回同构，失败时 meta["error"] 有原因。
+        """
+        meta: Dict[str, Any] = dict(info or {})
+
+        if not subtitle_url:
+            if not video_url:
+                raise ValueError("video_url 与 subtitle_url 至少要给一个")
+            meta = self.probe_subtitle(video_url)
+            subtitle_url = meta.get("subtitle_url")
+
+        if not subtitle_url:
+            meta.setdefault("has_subtitle", False)
+            return [], meta
+
+        try:
+            body = self._fetch_subtitle_body(subtitle_url)
+        except Exception as e:
+            meta["error"] = f"字幕正文下载失败：{e}"
+            meta["has_subtitle"] = False
+            return [], meta
+
+        entries: List[Dict] = []
+        for line in body:
+            text = (line.get("content") or "").strip()
+            if not text:
+                continue
+            entries.append({
+                "text": text,
+                "start": float(line.get("from") or 0.0),
+                "end": float(line.get("to") or 0.0),
+            })
+
+        meta["has_subtitle"] = bool(entries)
+        return entries, meta
+
+    @staticmethod
+    def write_entries_jsonl(entries: List[Dict], output_path: str,
+                            video: str = None, channel: str = "subtitle",
+                            confidence: float = None, lang: str = None,
+                            ai_type: Any = None, append: bool = True) -> int:
+        """把句子写成 jsonl（每行一句，带溯源字段）。
+
+        字段与 chibtaici 的 ``--format jsonl`` 对齐，下游可以混着吃：
+        ``text / video / start / end / channel / confidence``。
+
+        ⚠️ 与 chibtaici 各自的 jsonl 写入是**刻意分开实现**的 ——
+        两个目录是互相独立的工具，不引入跨目录依赖。
+        """
+        directory = os.path.dirname(output_path)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+
+        written = 0
+        mode = "a" if append else "w"
+        with open(output_path, mode, encoding="utf-8") as f:
+            for e in entries:
+                text = (e.get("text") or "").strip()
+                if not text:
+                    continue
+                record = {
+                    "text": text,
+                    "video": video,
+                    "start": round(float(e.get("start") or 0.0), 3),
+                    "end": round(float(e.get("end") or 0.0), 3),
+                    "channel": channel,
+                    "confidence": confidence,
+                    "lang": lang,
+                }
+                if ai_type is not None:
+                    record["ai_type"] = ai_type
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                written += 1
+        return written
+    
     def _get_subtitle_url_via_api(self, video_url: str) -> Optional[str]:
         """通过 API 获取字幕 URL"""
         try:
@@ -73,13 +317,33 @@ class SubtitleExtractor:
                 print("  无法从 URL 提取视频 ID")
                 return None
             
-            # Bilibili 字幕 API
-            api_url = f"https://api.bilibili.com/x/player/wbi/v2?cid=1&aid=0&bvid={video_id}"
+            # 先取真实的 aid/cid，不能硬编码
+            aid, cid = self._get_video_info(video_id)
+            if not cid:
+                print("  无法获取视频 cid，跳过 API 方式")
+                return None
             
-            print(f"  请求 API: {api_url}")
+            # Bilibili 字幕 API（需要 WBI 签名）
+            api_url = "https://api.bilibili.com/x/player/wbi/v2"
+            try:
+                query = build_signed_query(
+                    {"cid": cid, "aid": aid or 0, "bvid": video_id},
+                    ssl_context=self.ssl_context,
+                    headers={
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                        'Referer': 'https://www.bilibili.com',
+                    }
+                )
+            except Exception as e:
+                print(f"  WBI 签名失败：{e}")
+                return None
+            
+            full_url = f"{api_url}?{query}"
+            
+            print(f"  请求 API: {full_url}")
             
             req = urllib.request.Request(
-                api_url,
+                full_url,
                 headers={
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                     'Referer': 'https://www.bilibili.com',
@@ -114,7 +378,52 @@ class SubtitleExtractor:
             print(f"  API 请求失败：{e}")
             return None
     
-    def _download_subtitle_file(self, subtitle_url: str, output_path: str) -> bool:
+    @staticmethod
+    def _format_srt_time(seconds: float) -> str:
+        """将秒数格式化为 SRT 时间戳 HH:MM:SS,mmm"""
+        if seconds < 0:
+            seconds = 0
+        total_ms = int(round(seconds * 1000))
+        hours, remainder = divmod(total_ms, 3600 * 1000)
+        minutes, remainder = divmod(remainder, 60 * 1000)
+        secs, millis = divmod(remainder, 1000)
+        return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+    
+    def _write_subtitle_lines(self, lines: List[Dict], output_path: str,
+                              output_format: str = "text") -> int:
+        """
+        将字幕条目写入文件
+        :param lines: 字幕条目列表，每条含 content，srt 需要 from/to
+        :param output_path: 输出路径
+        :param output_format: text 或 srt
+        :return: 写入的条目数
+        """
+        os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else '.', exist_ok=True)
+        
+        if output_format == "srt":
+            blocks = []
+            for line in lines:
+                text = (line.get('content') or '').strip()
+                if not text:
+                    continue
+                index = len(blocks) + 1
+                start = self._format_srt_time(float(line.get('from', 0) or 0))
+                end = self._format_srt_time(float(line.get('to', 0) or 0))
+                blocks.append(f"{index}\n{start} --> {end}\n{text}")
+            content = '\n\n'.join(blocks)
+            written = len(blocks)
+        else:
+            text_lines = [line.get('content', '') for line in lines if line.get('content')]
+            content = '\n'.join(text_lines)
+            written = len(text_lines)
+        
+        with open(output_path, 'w', encoding='utf-8') as f:
+            f.write(content)
+        
+        return written
+    
+    def _download_subtitle_file(self, subtitle_url: str, output_path: str,
+                                output_format: str = "text") -> bool:
         """下载字幕文件"""
         try:
             print(f"  下载字幕：{subtitle_url}")
@@ -133,19 +442,10 @@ class SubtitleExtractor:
                 subtitle_data = json.loads(content)
                 lines = subtitle_data.get('body', [])
                 
-                # 提取纯文本
-                text_lines = []
-                for line in lines:
-                    text = line.get('content', '')
-                    if text:
-                        text_lines.append(text)
+                # 按指定格式写入文件
+                written = self._write_subtitle_lines(lines, output_path, output_format)
                 
-                # 写入文件
-                os.makedirs(os.path.dirname(output_path) if os.path.dirname(output_path) else '.', exist_ok=True)
-                with open(output_path, 'w', encoding='utf-8') as f:
-                    f.write('\n'.join(text_lines))
-                
-                print(f"  字幕已保存：{output_path}")
+                print(f"  字幕已保存：{output_path}（共 {written} 行）")
                 return True
                 
         except Exception as e:
@@ -153,7 +453,8 @@ class SubtitleExtractor:
             return False
     
     def _extract_subtitle_playwright(self, video_url: str, safe_title: str, 
-                                      output_dir: str) -> Optional[str]:
+                                      output_dir: str,
+                                      output_format: str = "text") -> Optional[str]:
         """使用 Playwright 提取 AI 字幕"""
         try:
             from playwright.sync_api import sync_playwright
@@ -230,9 +531,12 @@ class SubtitleExtractor:
                         
                         return null;
                     }''')
-                    if result:
-                        subtitle_url = result.get('url') if isinstance(result, dict) else result
+                    if isinstance(result, dict):
+                        subtitle_url = result.get('url')
                         print(f"  从页面数据获取字幕 (类型：{result.get('type', 'unknown')}): {subtitle_url}")
+                    else:
+                        subtitle_url = result
+                        print(f"  从页面数据获取字幕：{subtitle_url}")
                 except Exception as e:
                     print(f"  从页面数据获取失败：{e}")
                 
@@ -248,7 +552,9 @@ class SubtitleExtractor:
                             if ('subtitle' in url or 'langsub' in url) and 'log/web' not in url:
                                 subtitle_responses.append(url)
                                 print(f"  捕获到潜在字幕 URL: {url[:100]}...")
-                        except:
+                        except Exception:
+                            # 这是页面事件的回调，个别响应对象取不到 url 属正常情况，
+                            # 不能让异常冒泡打断整个监听
                             pass
                     
                     page.on('response', handle_response)
@@ -302,7 +608,8 @@ class SubtitleExtractor:
                 if subtitle_url:
                     # 下载字幕
                     os.makedirs(output_dir, exist_ok=True)
-                    output_path = os.path.join(output_dir, f"{safe_title}.txt")
+                    ext = "srt" if output_format == "srt" else "txt"
+                    output_path = os.path.join(output_dir, f"{safe_title}.{ext}")
                     
                     try:
                         # 首先检查 URL 是否有效
@@ -322,17 +629,14 @@ class SubtitleExtractor:
                                     subtitle_data = json.loads(resp)
                                     if 'body' in subtitle_data:
                                         lines = subtitle_data.get('body', [])
-                                        text_lines = [line.get('content', '') for line in lines if line.get('content')]
-                                        
-                                        with open(output_path, 'w', encoding='utf-8') as f:
-                                            f.write('\n'.join(text_lines))
+                                        written = self._write_subtitle_lines(lines, output_path, output_format)
                                         
                                         print(f"  字幕已保存：{output_path}")
-                                        print(f"  共提取 {len(text_lines)} 行字幕")
+                                        print(f"  共提取 {written} 行字幕")
                                         browser.close()
                                         return output_path
                                     else:
-                                        print(f"  字幕数据格式错误：缺少 'body' 字段")
+                                        print("  字幕数据格式错误：缺少 'body' 字段")
                                         print(f"  响应内容：{resp[:200]}...")
                                 except json.JSONDecodeError as e:
                                     print(f"  JSON 解析失败：{e}")
@@ -353,13 +657,18 @@ class SubtitleExtractor:
             return None
     
     def extract_subtitle(self, video_url: str, output_dir: str = None,
-                         output_format: str = "text", use_api_first: bool = True) -> Optional[str]:
+                         output_format: str = "text", use_api_first: bool = True,
+                         allow_playwright: bool = True) -> Optional[str]:
         """
         提取字幕
         :param video_url: 视频 URL
         :param output_dir: 输出目录
         :param output_format: 输出格式 (text/srt)
         :param use_api_first: 是否优先使用 API
+        :param allow_playwright: 是否允许回退到 Playwright。
+            它会**弹出浏览器 + `input()` 等人工点字幕按钮** —— 在没有交互终端
+            的环境里（CI、后台服务、守护子进程）必须传 False，否则任务会
+            永久挂住等一个永远不会来的回车。
         :return: 字幕文件路径
         """
         output_dir = output_dir or self.output_dir
@@ -372,13 +681,20 @@ class SubtitleExtractor:
         if use_api_first:
             subtitle_url = self._get_subtitle_url_via_api(video_url)
             if subtitle_url:
-                output_path = os.path.join(output_dir, f"{safe_title}.txt")
-                if self._download_subtitle_file(subtitle_url, output_path):
+                ext = "srt" if output_format == "srt" else "txt"
+                output_path = os.path.join(output_dir, f"{safe_title}.{ext}")
+                if self._download_subtitle_file(subtitle_url, output_path, output_format):
                     return output_path
+        
+        if not allow_playwright:
+            # 非交互环境：如实返回「没有字幕」，而不是假装成功或挂住
+            print("  API 未取到字幕，且当前环境不允许打开浏览器（无交互），"
+                  "按「无字幕」处理")
+            return None
         
         # 使用 Playwright
         print("  使用 Playwright 提取字幕...")
-        return self._extract_subtitle_playwright(video_url, safe_title, output_dir)
+        return self._extract_subtitle_playwright(video_url, safe_title, output_dir, output_format)
 
 
 def extract_bilibili_subtitle(video_url: str, output_path: str = None,
