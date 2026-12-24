@@ -3,6 +3,12 @@
 > 架构：**本地 ASR + 云端 LLM + 本地 TTS**（V2 方案）
 > 当前角色：**爱莉希雅（Elysia）**，音色来自真实角色语音素材克隆。
 > 本文件记录的是**实际跑通的状态**，未验证的部分均明确标注。
+>
+> **2026-12-21 最新状态**：流式 ASR 主机侧验证（S1-2）通过——真实模型收到 7 条非空
+> `asr_partial`、`asr_final` 正确；真机上行断线修复后 5 轮短测 5/5 正常收尾，20 轮
+> 均有 `end`、0 断线/悬挂，但其中 10 轮 ASR 为空；**S1-1 真人近场 20/20 验收、
+> 抢话真机时序与 30 分钟真机长跑仍待做**。详见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)
+> 与根 [`docs/项目后续开发计划_修订版.md`](../docs/项目后续开发计划_修订版.md) 0.4 节。
 
 ---
 
@@ -13,16 +19,16 @@
 | — | 云端 LLM 模块 | ✅ 完成，真实 DeepSeek 验证 |
 | 一 | 本地 ASR（FunASR Paraformer） | ✅ 完成，RTF 0.009 |
 | 二 | 云端 LLM 选型与联调 | ✅ 完成，deepseek-flash |
-| 三 | 本地 TTS（CosyVoice3）+ 终端闭环 | ✅ 完成，端到端约 4~5 秒 |
+| 三 | 本地 TTS（CosyVoice3）+ 终端闭环 | ✅ 完成，终端链路端到端约 4~5 秒（板子真实链路 7~12 秒） |
 | 四 | WebSocket 通信 | ✅ 完成，多轮连续对话通过 |
 | 四.五 | **角色音色克隆（爱莉希雅）** | ✅ 完成，多音色注册 + 全链路生效 |
 | 五 | ESP32 固件 | ✅ **已烧录并验证**（见下方说明） |
 | 六 | 整机联调 | ✅ **已跑通**：板子长按说话 → 语音回复（2026-11-04） |
-| 七 | **流式音频上传 + 实时识别（v2）** | ✅ 服务端 + 两块固件均完成并烧录，见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)（真机端到端待实测） |
+| 七 | **流式音频上传 + 实时识别（v2）** | ✅ 服务端完成；板载 `ai_pet_badge` 已改并烧录，`zjy13_voice` 已改并通过静态验证但**未上板**；主机侧流式模型验证通过（S1-2），真机 12-18 修复上行后 5 轮短测 5/5、20 轮均有 `end`（10 轮 ASR 为空），真人 20/20（S1-1）待验收；见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md) |
 
 > ⚠️ **关于板子上实际运行的固件**
 >
-> `zjy13/firmware/`（工程名 `zjy13_voice`，约 196KB）是本项目自研的协议验证固件；
+> `zjy13/firmware/`（工程名 `zjy13_voice`，约 974KB / 974,496 B）是本项目自研的协议验证固件，**未上板**；
 > **板子上实际运行的是 `yuanma/AI-Pet-Badge-main` 的 `ai_pet_badge` 固件**（约 8.7MB，
 > 自带屏幕动画、仪表盘与语音客户端），当前演示与联调都用它。两者共用同一套 WebSocket 协议。
 >
@@ -35,7 +41,7 @@
 | --- | --- |
 | 长按屏幕（约 300ms）| 开始录音，松开发送，随后自动播放爱莉希雅的语音回复 |
 | 短按屏幕 | 切换角色动画（不触发录音） |
-| `VOL` / `VOL 75` | 查询 / 设置播放音量（0~100，默认 60），屏幕状态行会显示当前音量 |
+| `VOL` / `VOL 75` | 查询 / 设置播放音量（0~100，默认 85），屏幕状态行会显示当前音量 |
 | 开机 | 自动连 WiFi 与语音服务端，无需人工干预 |
 
 网络与连接细节见 [`WORKLOG-2026-11-04.md`](docs/WORKLOG-2026-11-04.md)。
@@ -67,19 +73,19 @@
 | 项 | 旧（整段上传） | 新（流式上行） |
 | --- | --- | --- |
 | 包头 | 12 字节（magic + CRC32 turn_id） | **8 字节**（turn_id/seq/flags/payload_len） |
-| 分包 | 40ms，最大 48KB | **100ms / 单帧 ≤3200 字节**（2 通道 100ms 切成 2 帧） |
+| 分包 | 40ms，最大 48KB | **100ms / 单帧 ≤3200 字节**（板载 `ai_pet_badge` 2026-12-18 起降混 mono、单帧 3200B；`zjy13_voice` 4 通道拆 4 帧） |
 | 开传时机 | 等 `session_start` 回来 | **发出 `audio_start` 立即开传**（省一次 RTT） |
 | 服务端 | 收完整段后离线识别 | 有界队列 + 乱序重排 + 流式解码 |
-| 结束 | 只有 `recording_stop` | FINAL 尾包 + `audio_end` + **静音 900ms 兜底** |
+| 结束 | 只有 `recording_stop` | FINAL 尾包 + `audio_end` + **静音 3.0s 兜底**（2026-12-18 从 0.9s 提高） |
 | 打断 | 处理中直接拒绝 | 新轮首包**立即切断**旧轮 TTS 并清播放缓冲（设备侧先静音再采集） |
-| 发送超时 | 2000ms | **200ms**（宁丢一包也不阻塞麦克风采集） |
+| 发送超时 | 2000ms | **板载 2500ms**（2026-12-18 从 200ms 提高以覆盖 1.5s TCP RTO；`zjy13_voice` 仍 200ms） |
 
 细节、协议表、抢话时序与验证方法见
 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)。
 无板子也能验：`.venv\Scripts\python.exe -m tools.stream_sim --wav tests/audio/asr_example.wav`。
 
-> **两块固件都已改完并烧录**：`zjy13/firmware/`（精简协议验证固件）与
-> `yuanma/AI-Pet-Badge-main`（板上实际运行的那套，改动仅在 `voice_client.c`）。
+> **板载固件已改完并烧录**：`yuanma/AI-Pet-Badge-main` 的 `ai_pet_badge`（改动在 `voice_client.c`）；
+> `zjy13/firmware/`（精简协议验证固件）已完成 v2 改造并通过静态/协议验证，但**未上板**。
 > 服务端仍**同时认**旧 12 字节帧与 `recording_start/stop`，所以刷回旧固件也不会失联。
 >
 > ⚠️ 两套固件**分区表不同**：zjy13 精简固件是 `factory @ 0x10000`（4MB），
@@ -309,8 +315,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\soak_device.ps1 -Rou
 
 服务端还会把**每台设备最近 50 轮对话**写进 `logs/dialogue.db`：
 板子断线重连或服务重启后，`ConversationSession` 按 `device_id` 自动恢复上下文
-（`DIALOGUE_HISTORY=0` 可关闭）。这是「重连不失忆」的最小切片，
-真正的长期记忆（事实提取、检索、冲突处理）仍未实现。
+（`DIALOGUE_HISTORY=0` 可关闭）。这是「重连不失忆」的最小切片；
+真正的长期记忆（事实提取、检索、冲突处理）已在 5.2 节落地，两者分库存储。
 
 ### 5.2 长期记忆与 Token 成本
 
@@ -355,7 +361,7 @@ zjy14 界面侧栏「语音引擎」（`/engines`）：两个 TTS 引擎（本�
 .\.venv-asr\Scripts\python.exe -m pytest tests -q
 ```
 
-实测：**`.venv` 920 passed**，**`.venv-asr` 930 passed**（ASR 用例在 asr 环境不会跳过）。
+实测：**`.venv` 925 passed**，**`.venv-asr` 935 passed**（2026-12-21 重跑；ASR 用例在 asr 环境不会跳过）。
 
 > `conftest.py` 会在缺少 torch 时自动跳过 ASR 引擎测试，
 > 因此两个环境都能用一条命令跑完，不会在收集阶段中断。
@@ -535,6 +541,10 @@ You are a helpful assistant.<|endofprompt|><参考音频文本>
 - `httpx` 使用 `trust_env=False`，避免系统代理把密钥转发到未知节点。
 - TTS 服务只监听 `127.0.0.1`（V2 第六节第 10 条）。
 - TTS 不可用时**明确报错，不静默回退云端**（V2 第六节第 7 条）。
+- 一机一令牌、管理 API 登录态、每日 token 上限/熔断、记忆导出与彻底删除代码已并入
+  （2026-12-18），**除追加式审计台账外默认关闭**；启用方式与部署注意事项见
+  [`deploy/README.md`](deploy/README.md) 与 `.env.example`。目前默认静态令牌模式仍是
+  共用串，板子 NVS 写令牌与真机鉴权联测尚未完成。
 
 ---
 
@@ -561,7 +571,7 @@ zjy13/
 │           ├─ ref_elysia.wav   # 9.70s / 24kHz / 16bit / 单声道
 │           └─ ref_elysia.txt   # 参考文本（ASR 回读校验过）
 ├─ asr/                         # FunASR 封装 + 音频工具
-├─ firmware/                    # ESP32-S3 固件（阶段五，196KB）
+├─ firmware/                    # ESP32-S3 固件（阶段五，974KB；未上板）
 │  ├─ CMakeLists.txt
 │  ├─ partitions.csv            # 4MB app + 4MB storage
 │  ├─ sdkconfig.defaults
@@ -586,7 +596,7 @@ zjy13/
 │  ├─ stream_sim.py             # 流式上行（v2）协议模拟器，不带板子验端到端
 │  ├─ fw_protocol_equiv.py      # 固件字节级协议等价验证
 │  └─ ...
-├─ tests/                       # 920 + 930 个测试
+├─ tests/                       # 925 + 935 个测试
 ├─ docs/                        # 41 篇技术文档
 └─ backup/esp32/                # 原厂固件备份（16MB，3 份副本）
 ```
@@ -619,9 +629,11 @@ zjy13/
 - [x] ~~播放卡死需人工复位~~ → **已修复**：PLAYING 看门狗超时自动回 IDLE
 - [ ] 长音频（> 1 分钟）连续识别
 - [ ] 噪声环境
-- [ ] **流式上行（v2）真机端到端**：服务端 + 两块固件均已改完、已编译、已烧录，
-  板子启动正常；但「说一句话 → 看到逐字上屏 → 收到回复」这条链路
-  **还没在真机上跑通一次**（需要主机热点与服务端同时在线）。
+- [ ] **流式上行（v2）真机语音验收（S1-1）**：主机侧流式 ASR 已验证
+  （S1-2：真实模型收到 7 条非空 `asr_partial` + 正确 `asr_final`）；
+  12-18 修复录音期 WS send error 后，5 轮短测 5/5 正常收尾，20 轮均有 `end`、
+  0 断线/悬挂，但其中 10 轮 ASR 为空。**真人近场 20/20 验收仍待完成**；
+  板端 partial 显示与 ≤800ms 首字为 P2 体验项。
 - [ ] 打断/取消机制的**真机**端到端验证：服务端已支持 `cancel` 与流式抢话
   （新轮首包即切断旧轮，见 [`docs/STREAMING-UPGRADE.md`](docs/STREAMING-UPGRADE.md)），
   单测已覆盖；`yuanma` 固件也已改完并烧录（`barge_in_flush()`），
@@ -640,6 +652,8 @@ zjy13/
 
 > 阶段五（固件烧录）与阶段六（整机联调）**已完成**，当前可稳定跑通：
 > 板子长按说话 → 上传 → ASR → LLM → TTS → 板子播放语音回复。
+> 注意：最新一次 12-18 真机复测 20 轮中 10 轮 ASR 为空，S1-1 真人近场 20/20
+> 验收尚未通过，不能把“已跑通”写成“全量验收完成”。
 
 当前可继续推进的方向：
 
@@ -655,25 +669,29 @@ zjy13/
    - 唤醒词（当前需要长按屏幕触发）
    - 打断/取消机制的**真机**端到端验证（代码已就绪，见第十一节）
 
-4. **流式上行（v2）真机验证**（本次改造的收尾动作）
+4. **流式上行（v2）真机验收（S1-1，当前 P0）**
 
-   1. 以管理员身份开主机热点（固件写死 `SSID=zjy14-test`，需 2.4GHz）：
+   1. 确认板子与电脑在**同一局域网**（2.4GHz 路由器；11-23 起已废弃移动热点方案，
+      Realtek 8851BU 单射频网卡同时连上游 WiFi 与广播 AP 会周期性离信道）。
+      板子串口 `VOICE <电脑IP> 8765` 可重连；正常开机自动连接。
+   2. 确认 TTS 在跑，然后启动服务端：
       ```powershell
-      .\scripts\enable_hotspot.ps1
+      .\.venv-asr\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
       ```
-   2. 起服务端：
+      需要真流式识别时显式设置 `STREAM_ASR=on`（模型已放在
+      `_models/paraformer-zh-streaming/`，`auto` 探测失败会静默回退离线）。
+   3. 用串口驱动真机跑 S1-1（**必须由人在板子旁逐轮近场说话**，不要用电脑扬声器放 WAV）：
       ```powershell
-      .venv\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
+      .\.venv\Scripts\python.exe -m tools.board_soak `
+        --rounds 20 --no-play --record-s 4 --gap 2 `
+        --min-spoken-ratio 1.0 --require-close-rate 1.0 `
+        --jsonl ..\artifacts\testing\20261221-s1-1-preflight\board_rounds.jsonl `
+        --serial-log ..\artifacts\testing\20261221-s1-1-preflight\serial.log
       ```
-   3. 板子长按说话，串口应依次出现：
-      ```
-      开始录音 device_turn=N（不等 session_start，立即采集）
-      尾包已发出：共 N 帧 / N 字节
-      识别: ...
-      回复: ...
-      ```
-   4. 可选：把 `paraformer-zh-streaming` 放进 `_models/`，
-      就能在说话过程中看到 `BADGE_VOICE {"partial":...}` 逐字上屏。
+      通过口径：20/20 有 `end` 且 `reason=playback_done`、20/20 有效 ASR 文本、
+      串口日志无 send error/断线。详见 [`docs/SOAK_BASELINE.md`](docs/SOAK_BASELINE.md) 5.1 节。
+   4. 板上逐字显示 `asr_partial` 与首 partial ≤800ms 已调整为 P2 体验优化，
+      不阻塞 S1-1；主机侧验证记录见根目录 `artifacts/testing/20261221-s1-2-streaming/`。
 
 5. **备用固件路径**（如需回到自研精简固件）
 
@@ -683,7 +701,7 @@ zjy13/
    ..\..\scripts\flash_firmware.ps1 -Port COM7 -Build
    ```
 
-> `zjy13/firmware`（`zjy13_voice`）已通过协议一致性验证（54 个静态测试 + 字节级等价测试），
+> `zjy13/firmware`（`zjy13_voice`）已通过协议一致性验证（65 个静态测试 + 字节级等价测试），
 > 但它只是精简的协议固件；日常演示请使用 `yuanma` 的 `ai_pet_badge` 固件。
 >
 > ⚠️ **两套固件分区表不同，不要混用 flash 命令**：

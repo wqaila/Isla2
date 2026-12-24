@@ -73,4 +73,4 @@
 | 1 | **不能在网页里启停引擎进程** | Python 进程树无法拉起 WSL 进程（4.13.x 实测，6 条路径全被拒）；页面给命令、用户执行 |
 | 2 | 双引擎同时驻留显存 | 两个 CosyVoice3 各约 3.5~5 GB，12 GB 卡上同时开需实测 |
 | 3 | zjy13 引擎是原版 | 无 zjy14 的文本前端/调度增强，长文本质量与延迟略差 |
-| 4 | 无鉴权 | 管理 API 默认只绑回环；跨机使用需 `MEMORY_API_TOKEN` + 反代 |
+| 4 | 鉴权默认关闭 | 管理 API 默认只绑回环；跨机使用需 `MEMORY_API_TOKEN` + 反代。2026-12-18 起另有管理登录态（`MEMORY_API_ADMIN_PASSWORD` + `MEMORY_API_SESSION_SECRET`）与审计，均默认关闭 |

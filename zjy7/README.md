@@ -192,7 +192,7 @@ python collect_corpus.py --dry-run
 |------|-----|------|
 | raw_data_dir | downloads | 原始台词/对话数据目录（prepare_data.py 的输入） |
 | data_path | train_data.json | 生成的训练数据文件（prepare_data.py 输出 / train_lora.py 输入） |
-| max_seq_length | 1024 | 最大序列长度（提升以支持多轮对话） |
+| max_seq_length | 2048 | 最大序列长度（提升以支持多轮对话） |
 | max_assistant_len | 200 | **单条回复的字数上限**，超长台词会被按句切分（见下） |
 | general_data_ratio | 0.2 | **通用指令数据的混入比例**（防灾难性遗忘）；设 0 关闭 |
 | min_speaker_score | 3 | **语气打标阈值** —— 低于它的句子会被剔掉（去「人设污染」）；设 0 关闭 |
@@ -555,7 +555,7 @@ python evaluate.py --model-path lora_output
 | 缺少 requirements.txt | 已创建 |
 | 无数据质量校验 | validate_samples() 自动检查 + 重复检测 |
 | 训练过拟合 | 降低 r/alpha，增大 dropout，减少 epoch，降低学习率 |
-| max_seq_length 过短 | 512 → 1024，支持多轮对话 |
+| max_seq_length 过短 | 512 → 1024 → 2048，支持多轮对话 |
 | train_lora.py 代码重复 | 重构为公共函数，消除 ~100 行重复代码 |
 | 评估工具用例太少 | 扩充到 21 个用例 + 3 组多轮对话 + 5 个脱角色检测 |
 | 日志未正确 flush | 添加 atexit.register(logging.shutdown) |

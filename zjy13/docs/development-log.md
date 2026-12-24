@@ -2,7 +2,11 @@
 
 > 项目：ESP32-S3 智能角色语音交互系统
 > 架构：**本地 ASR + 云端 LLM + 本地 TTS**（V2 方案）
-> 记录时间：2026-10-28（正文）；**2026-11-05 追加「后续进展」章节**
+> 记录时间：2026-10-28（正文）；**2026-11-05 追加「后续进展」章节**；**2026-12-21 补时效说明**
+> 正文中的测试数/模块数等是 10-28 历史值；当前（2026-12-21）`.venv` 925 passed、
+> `.venv-asr` 935 passed。流式上行 v2、长期记忆、安全治理与最新真机状态见
+> [`README.md`](README.md)、[`STREAMING-UPGRADE.md`](STREAMING-UPGRADE.md) 与
+> [`WORKLOG-2026-12-18.md`](WORKLOG-2026-12-18.md)。
 > 所有数据均为真实执行结果，未使用模拟数据。
 
 ---
@@ -289,8 +293,8 @@ self.token_hop_len = min(self.token_max_hop_len, self.token_hop_len * self.strea
 
 | 环境 | 测试数 | 覆盖内容 |
 | --- | --- | --- |
-| `.venv`（LLM+TTS+WS+音色） | **475** | 配置/适配器/客户端/角色卡/会话/守卫/文本处理/TTS 客户端/协议/音频/音色/状态机/WS 主流程/配置模板/TTS 参数 |
-| `.venv-asr`（全量，含 ASR） | **485** | 上述全部 + ASR 音频格式/重采样/规范化/引擎/架构校验 |
+| `.venv`（LLM+TTS+WS+音色） | **925**（2026-12-21；10-28 时为 475） | 配置/适配器/客户端/角色卡/会话/守卫/文本处理/TTS 客户端/协议/音频/音色/状态机/WS 主流程/配置模板/TTS 参数 + 后续记忆/流式/安全用例 |
+| `.venv-asr`（全量，含 ASR） | **935**（2026-12-21；10-28 时为 485） | 上述全部 + ASR 音频格式/重采样/规范化/引擎/架构校验 |
 
 > 两个环境都能用一条命令跑完：`conftest.py` 在缺少 torch 时自动跳过
 > `test_asr_engine.py`，不会在收集阶段整体中断（历史上曾因缺 numpy 中断）。
@@ -463,10 +467,10 @@ $env:PYTHONUTF8="1"
 
 ```powershell
 # 全部测试（conftest 会自动跳过缺 torch 的 ASR 测试）
-.\.venv\Scripts\python.exe -m pytest tests -q          # 475 passed
+.\.venv\Scripts\python.exe -m pytest tests -q          # 当前 925 passed（10-28 时为 475）
 
 # 含 ASR 引擎测试
-.\.venv-asr\Scripts\python.exe -m pytest tests -q      # 485 passed
+.\.venv-asr\Scripts\python.exe -m pytest tests -q      # 当前 935 passed（10-28 时为 485）
 ```
 
 ---

@@ -35,6 +35,11 @@ yuanma/
 上游原始说明：[`AI-Pet-Badge-main/README.md`](AI-Pet-Badge-main/README.md)（从这里开始看）。
 上游 8 篇文档的完整索引见下文「上游文档」一节。
 
+> ⚠️ 上游 README 第 3 行仍写「中文语音对话将在后续阶段接入」，该状态已过时：
+> 板载 `ai_pet_badge` 已包含 `voice_client.c`，当前语音链路（流式上行 v2、12-18 修复）
+> 以本文件、[`../zjy13/docs/voice-elysia.md`](../zjy13/docs/voice-elysia.md) 与
+> [`../zjy13/docs/STREAMING-UPGRADE.md`](../zjy13/docs/STREAMING-UPGRADE.md) 为准。
+
 ## 与 zjy13 的关系
 
 ```

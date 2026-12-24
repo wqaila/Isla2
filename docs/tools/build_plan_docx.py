@@ -281,7 +281,7 @@ def convert(md: str) -> list[str]:
                                      color=GREY, size=22), '<w:jc w:val="center"/>'))
                 out.append(para(_run("适用对象：项目开发团队、技术评审人员及后续开发 Agent",
                                      color=GREY, size=19), '<w:spacing w:before="120"/><w:jc w:val="center"/>'))
-                out.append(para(_run("修订日期 2026-12-05　·　核对范围 zjy2 / zjy9 / zjy13 / zjy14 / 板上固件 yuanma",
+                out.append(para(_run("修订日期 2026-12-21　·　核对范围 zjy2 / zjy9 / zjy13 / zjy14 / 板上固件 yuanma",
                                      color=GREY, size=19), '<w:spacing w:after="200"/><w:jc w:val="center"/>'))
                 out.append(para('<w:r><w:br w:type="page"/></w:r>'))
                 first_h1 = False
@@ -369,12 +369,12 @@ def main() -> int:
     header = HEADER_XML.read_text(encoding="utf-8").replace("（修订版）", "")
     header = header.replace("次元星徽｜项目后续开发计划", "次元星徽｜项目后续开发计划（修订版）")
     footer = FOOTER_XML.read_text(encoding="utf-8")
-    if "2026-12-18" not in footer:
-        # 模板页脚已带 2026-12-05 但没有复核日期时，在这里补；
-        # 原始模板（页脚写「完整记录版」）由下面那行 replace 兜底。
-        footer = footer.replace("2026-12-05", "2026-12-05 · 2026-12-18 复核")
-    footer = footer.replace(
-        "完整记录版", "修订版 · 依据仓库现状校准 · 2026-12-05 · 2026-12-18 复核"
+    footer_label = "修订版 · 依据仓库现状校准 · 2026-12-21 复核"
+    footer = re.sub(
+        r"(<w:t[^>]*>).*?(</w:t>)",
+        lambda match: match.group(1) + escape(footer_label) + match.group(2),
+        footer,
+        count=1,
     )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

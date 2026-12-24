@@ -18,15 +18,15 @@
 **先问有没有字幕，再决定要不要跑识别。** 顺序错了会白烧几十小时 GPU：
 
 ```bash
+# 在 zjy5 根目录执行（python -m 需要能导入顶层包 bilibili_downloader）
 # ① 先探测：这个 UP 有多少视频带 CC / AI 字幕？（不下载视频、不做 OCR）
-cd bilibili_downloader
 python -m bilibili_downloader --harvest "https://space.bilibili.com/123456" --probe-only
 
 # ② 命中率还行就直接收割成 jsonl（带 BV 号 / 时间点 / 通道 / 置信度）
 python -m bilibili_downloader --harvest "https://space.bilibili.com/123456" --max-count 100
 
 # ③ 只有「没字幕」的那几个视频，才轮到 OCR / 语音识别兜底
-cd ../chibtaici
+cd chibtaici
 python main.py --video ../downloads/xxx.mp4 --format jsonl --skip-head 90 --skip-tail 90
 ```
 
@@ -35,13 +35,13 @@ python main.py --video ../downloads/xxx.mp4 --format jsonl --skip-head 90 --skip
 ## 典型串联用法
 
 ```bash
+# 在 zjy5 根目录执行
 # ① 下载（含 AI 字幕）
 #    注意：视频链接是**位置参数**，不要写成 --url
-cd bilibili_downloader
 python -m bilibili_downloader "视频链接" --subtitle
 
 # ② 识别台词（视频没有字幕时）
-cd ../chibtaici
+cd chibtaici
 python main.py --video ../downloads/xxx.mp4 --disable_voice
 ```
 
@@ -66,7 +66,7 @@ python main.py --video ../downloads/xxx.mp4 --disable_voice
 
 ```bash
 cd zjy5
-./.venv/Scripts/python.exe tests/run_tests.py     # 20 个离线脚本，不联网、不需要 GPU
+./.venv/Scripts/python.exe tests/run_tests.py     # 20 个离线脚本 / 196 个用例，不联网、不需要 GPU
 ```
 
 ---
@@ -146,6 +146,6 @@ python -m chibtaici.term_fix                  # 审计 OCR 错写（引导模式
 python -m chibtaici.term_fix --wide           # 找全新类型的混淆（噪声大）
 ```
 
-测试：`./.venv/Scripts/python.exe tests/run_tests.py`（20 个离线脚本）。
+测试：`./.venv/Scripts/python.exe tests/run_tests.py`（20 个离线脚本 / 196 个用例）。
 
 详见 `chibtaici/README.md` 的「语气打标」与「OCR 术语校正」两节。

@@ -11,10 +11,10 @@
 ![Android](https://img.shields.io/badge/Android-Kotlin-3DDC84?logo=kotlin&logoColor=white)
 ![CUDA](https://img.shields.io/badge/CUDA-12.8-76B900?logo=nvidia&logoColor=white)
 ![Projects](https://img.shields.io/badge/子项目-12_个-blue)
-![Tests](https://img.shields.io/badge/单元测试-766_+_776-brightgreen)
+![Tests](https://img.shields.io/badge/单元测试-925_+_935-brightgreen)
 ![Version](https://img.shields.io/badge/版本-4.19.0-e88bb5)
 
-**当前里程碑**：[`v4.19.0`](../../releases) —— 流式音频上传 + 实时识别（v2）：8 字节包头、边录边传、抢话打断（2026-12-04）
+**当前版本**：`v4.19.0`（2026-12-04，流式音频上传 + 实时识别 v2）｜**工作区最新状态**：2026-12-21（真机上行修复 + 流式 ASR 主机验证，尚未发版）
 
 </div>
 
@@ -42,12 +42,13 @@
 
 | 问题 | 答案 |
 |---|---|
-| 现在能玩吗？ | 能。板子烧录 `yuanma` 固件，电脑跑 zjy13 + zjy14，长按说话即可 |
+| 现在能玩吗？ | 基本能。板子烧录 `yuanma` 固件，电脑跑 zjy13 + zjy14，长按说话即可；但 2026-12-18 最新真机 20 轮中 10 轮 ASR 为空，真人近场 20/20 验收（S1-1）仍待做 |
 | 声音是谁的？ | 爱莉希雅（CosyVoice3 克隆，参考音频 9.70s / SNR 60.8dB） |
 | 一轮对话多久？ | 7~12 秒（板子真实链路，含上传/合成/下发/播放） |
 | 情绪控制能用吗？ | **不能**。实测 CosyVoice3-0.5B 的情绪指令无效，改走语速/音量/停顿 |
 | 需要什么硬件？ | ESP32-S3-Touch-LCD-1.85B + 一台有 NVIDIA 显卡的电脑（实测 RTX 5070） |
 | 最少要多少显存？ | ASR+TTS 同时驻留约 7.3GB / 12GB |
+| 测试现在多少？ | zjy13：`.venv` **925 passed** / `.venv-asr` **935 passed**（2026-12-21 重跑）；zjy14：**602**（599 + 12-21 新增 3 项，未在本次 WSL 重跑）；zjy9：7/7 脚本通过（离线，Ollama 未启时跳过真实模型用例） |
 
 ---
 
@@ -64,7 +65,7 @@
 | 7 | [`zjy10`](zjy10/) | **Anime Voice Lab** · 角色声线复刻 | 文档（规划）/ GPT-SoVITS | 📝 规划 |
 | 8 | [`zjy11`](zjy11/) | **ESP32-S3 云端角色对话原型** | Python 网关 / ESP-IDF | ⚠️ 网关可用 |
 | 9 | [`zjy12`](zjy12/) | **设计决策台账 + LLM 基准** | 文档 / 标准库 bench | ✅ 文档+基准 |
-| 10 | [`zjy13`](zjy13/) | **ESP32-S3 语音交互系统**（板子已烧录联调通过） | FunASR + DeepSeek + CosyVoice3 + ESP-IDF | ✅ 可用 |
+| 10 | [`zjy13`](zjy13/) | **ESP32-S3 语音交互系统**（板子已烧录联调通过；S1-1 真人验收待做） | FunASR + DeepSeek + CosyVoice3 + ESP-IDF | ✅ 可用 |
 | 11 | [`zjy14`](zjy14/) | **Custom Voice Engine** · zjy13 的引擎升级 | CosyVoice3 + FastAPI（WSL2 / RTX 5070） | ✅ **真机在环** |
 | 12 | [`yuanma`](yuanma/) | **原厂固件源码**（板子上实际运行的 `ai_pet_badge`） | ESP-IDF 5.5.5 / LVGL / ES7210+ES8311 | ✅ 可编译 |
 
@@ -101,12 +102,19 @@
 | 端到端（终端链路） | 约 **4~5 秒**（电脑上跑 ASR→LLM→TTS） |
 | 端到端（**板子真实链路**） | 约 **7~12 秒**（含录音上传、音频下发与播放） |
 | 显存并发 | ASR+TTS 同时驻留 **7286 / 12227 MiB**，5 轮无泄漏 |
-| 单元测试 | `.venv` **682 passed** / `.venv-asr` **692 passed** |
+| 单元测试 | `.venv` **925 passed** / `.venv-asr` **935 passed**（2026-12-21 重跑） |
 | WebSocket | 录音上传 170 块 / 599760 字节，**乱序 0 重复 0** |
 | 下行音频 | 修复分片后 **134/134 帧、547200 字节**与服务端完全一致 |
 | 长音频稳定性 | 16s+ 音频 **5 轮 0 失败**（下发按播放进度节流，领先 2 秒） |
 | 上行稳定性 | 关闭 WiFi 省电后 **68~72 块 / transport 错误 0 次** |
 | 内存 | 内部可用内存 **50.4KB → 79.2KB**，LCD 的 `ERR_NO_MEM` 每轮 21~42 次 → **0** |
+
+> **2026-12-18 / 12-21 最新真机状态**：修复录音期 WS send error（发送超时、TCP 缓冲、
+> 单声道上行）后，5 轮短测 **5/5 正常收尾**，20 轮均有 `end`、0 断线/悬挂，但其中
+> **10 轮 ASR 为空**；`E2E-01` 仍记 `BLOCKED`，需 S1-1 真人近场 20/20 与外录可听验证。
+> 2026-12-21 流式 ASR 主机验证（S1-2）通过：真实模型收到 7 条非空 `asr_partial`，
+> `asr_final` 文本正确；首 partial 约 1.95s，≤800ms 移至 P2 体验优化。
+> 详见 [`docs/项目后续开发计划_修订版.md`](docs/项目后续开发计划_修订版.md) 0.4 节。
 
 > ⚠️ 两个「端到端」不是一回事：4~5 秒是**电脑终端闭环**，
 > 板子链路多了上传、下发节流与播放，实测 **7~12 秒**。
@@ -211,8 +219,8 @@
 |---|---|---|
 | **定位** | 端到端产品 | 语音引擎服务 |
 | **职责** | 设备接入、协议、ASR、LLM、对话编排、音频收发 | 只负责「文字 → 声音」 |
-| **代码量** | 79 个 Python 文件 / 约 13,771 行 | 132 个文件 / 约 20,197 行 |
-| **测试** | 567 项 | 599 项 |
+| **代码量** | 86 个 Python 文件 / 约 2.28 万行（不含测试） | 62 个 Python 文件 / 约 1.18 万行 + 12 页 React 前端 |
+| **测试** | 925 / 935 项（两个环境） | 602 项（新增 3 项，未重跑） |
 | **运行位置** | Windows + WSL（ASR） | WSL（GPU 推理） |
 | **端口** | 8765（设备接入） | 50001（HTTP） |
 
@@ -224,7 +232,7 @@ TTS_BASE_URL=http://127.0.0.1:50001   # zjy14；改回 :50000 则是 zjy13 旧�
 
 > ⚠️ 改完 `.env` **必须重启 zjy13 服务** —— 环境变量是进程启动时读入的。
 
-**为什么 zjy14 代码更多但职责更单一**：它多了 Web 管理界面（React + TS 9 页）、
+**为什么 zjy14 代码更多但职责更单一**：它多了 Web 管理界面（React + TS 12 页，含「记忆与成本」「语音引擎」「设备监控」）、
 SQLite 历史记录库、配置校验层这些「产品化」的东西。
 
 ---
@@ -256,7 +264,7 @@ wsl -e bash /mnt/d/xiangmudaima/zjy14/scripts/start.sh cosyvoice3   # 启动引�
 wsl -e bash /mnt/d/xiangmudaima/zjy14/probe/run_device_e2e.sh        # 真机联调验收
 ```
 
-**479 个单元测试全绿**，8 个 Phase 的验收脚本全部通过。
+**602 个单元测试**（599 + 12-21 新增 3 项；新增项未在本次 WSL 重跑），8 个 Phase 的验收脚本全部通过。
 
 **能力边界（诚实记录）**：
 
@@ -264,7 +272,7 @@ wsl -e bash /mnt/d/xiangmudaima/zjy14/probe/run_device_e2e.sh        # 真机联
 - **仅 1 个角色素材**（elysia），无法验证「跨角色不串音色」
 - **音色已改善但非完美** —— 剩余差距可能来自参考素材代表性
 
-完整文档见 [`zjy14/docs/`](zjy14/docs/)（31 篇）。
+完整文档见 [`zjy14/docs/`](zjy14/docs/)（36 篇）。
 
 </details>
 
@@ -372,14 +380,18 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 
 | 文档 | 内容 |
 |---|---|
-| [`版本迭代史.md`](docs/版本迭代史.md) | **项目历程与版本迭代史**：`1.0.0`（2026-07-01）→ `4.19.0`（2026-12-04），含版本号判定规则、全局总表、时间线与逐版本详情。**已补打 7 个里程碑 tag** |
-| [`30_DAILY_SUMMARY_2026-11-19.md`](docs/30_DAILY_SUMMARY_2026-11-19.md) | **最新**：真机联调闭环 + 4 个 P0 级静默失效修复 + 界面主题化；含诚实记录的失败与被推翻结论 |
+| [`项目后续开发计划_修订版.md`](docs/项目后续开发计划_修订版.md) | **当前主计划 / 最新状态（2026-12-21）**：Sprint 1 真机收尾、流式 ASR 模型与主机验证、安全治理与部署离线包、测试数与未验证项；配套 Word 版已同步 |
+| [`版本迭代史.md`](docs/版本迭代史.md) | **项目历程与版本迭代史**：`1.0.0`（2026-07-01）→ `4.19.0`（2026-12-04），并附 12-18 / 12-21 未发版进展；含版本号判定规则、全局总表、时间线与逐版本详情。**当前共 12 个里程碑 tag** |
+| [`30_DAILY_SUMMARY_2026-11-19.md`](docs/30_DAILY_SUMMARY_2026-11-19.md) | 2026-11-19 当日总结：真机联调闭环 + 4 个 P0 级静默失效修复 + 界面主题化；含诚实记录的失败与被推翻结论 |
+| [`31_DAILY_SUMMARY_2026-11-30.md`](docs/31_DAILY_SUMMARY_2026-11-30.md) | 2026-11-30 ~ 12-01 当日总结（`4.14.0` ~ `4.18.0`）：连续多轮基线、长期记忆、检索/Web、引擎页、同义检索与评测；真机 20 轮 20/20 收尾，音色漂移 0.058 |
+| [`testing/次元星徽_技术与性能参数测试方案.md`](docs/testing/次元星徽_技术与性能参数测试方案.md) | 2026-12-16：主机与徽章硬件、ASR/LLM/TTS、记忆、整机、并发、弱网与稳定性，共 153 项测试用例；同目录含 Word、PDF、参数登记表与结果模板 |
+| [`testing/次元星徽_技术与性能参数实测报告_2026-12-17.md`](docs/testing/次元星徽_技术与性能参数实测报告_2026-12-17.md) | **2026-12-21 更新 1.6**：12-18 在线主线 + 上行修复复测 + **12-21 流式 ASR 主机验证（S1-2）**；台账 **14 PASS / 0 FAIL / 22 BLOCKED / 117 NOT_RUN**；E2E-01 仍 BLOCKED（缺真人 20/20 与外录可听） |
 | [`代码审查报告.md`](docs/代码审查报告.md) | 静态审查 zjy2/5/6/7/8/9，正文 **106 项**（严重 2 / 高 32 / 中 52 / 低 20）。⚠️ 写于 2026-09-21，无修复状态跟踪 |
 | [`代码审查报告-zjy13-yuanma.md`](docs/代码审查报告-zjy13-yuanma.md) | zjy13 与 yuanma，**高 15 / 中 41 / 低 15 条编号**（11-05 初版 + 11-09 补充审计） |
 | [`代码审查报告-补充审计-2026-11-09.md`](docs/代码审查报告-补充审计-2026-11-09.md) | 补审过程记录：4 个单元产出、去重、编号映射、未采纳条目 |
-| [`代码审查修复台账.md`](docs/代码审查修复台账.md) | **两份报告的修复状态**（旧报告已证实修复 7 项；zjy13/yuanma 高危 15 条已逐条核对：1 误报 / 1 已修 / 1 部分 / 12 仍存在） |
-| [`功能完善与升级分析.md`](docs/功能完善与升级分析.md) | zjy5~zjy9 功能升级分析与实施记录（范围仅 5 个，不含 zjy13/yuanma） |
-| [`改进与功能规划建议.md`](docs/改进与功能规划建议.md) | 工作区改进建议，每条标注证据位置。写于 2026-09-23，**不含 zjy11/zjy13/yuanma** |
+| [`代码审查修复台账.md`](docs/代码审查修复台账.md) | **两份报告的修复状态快照（最后逐项核对 2026-11-09；之后的多轮修复未回填）**；当前状态以主计划与各项目 WORKLOG 为准 |
+| [`功能完善与升级分析.md`](docs/功能完善与升级分析.md) | zjy5~zjy9 功能升级分析与实施记录（范围仅 5 个，写于 2026-09；不含 zjy13/yuanma） |
+| [`改进与功能规划建议.md`](docs/改进与功能规划建议.md) | 工作区改进建议，每条标注证据位置。写于 2026-09-23，**不含 zjy11/zjy13/yuanma**，仅作历史建议 |
 
 ### 其他目录入口
 
@@ -388,16 +400,19 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 | [`yuanma/README.md`](yuanma/README.md) | 原厂固件源码说明（板子上实际运行的 `ai_pet_badge` 固件来源），含上游 8 篇文档索引 |
 | [`zjy12/README.md`](zjy12/README.md) | 设计决策与问题台账索引 |
 | [`zjy13/docs/README.md`](zjy13/docs/README.md) | zjy13 技术文档本地索引（41 篇 + [`asr/README.md`](zjy13/asr/README.md)） |
-| [`zjy14/docs/`](zjy14/docs/) | zjy14 技术文档（31 篇）：音色诊断、情绪验证、Phase 报告、真机联调、集成审计 |
+| [`zjy14/docs/`](zjy14/docs/) | zjy14 技术文档（36 篇）：音色诊断、情绪验证、Phase 报告、真机联调、集成审计、启动器与故障排查 |
 | [`zjy11/README.md`](zjy11/README.md) | zjy11 项目说明；第 0 节是该项目的文档索引（9 篇 docs + [`RUNNING.md`](zjy11/RUNNING.md) + [`firmware/README.md`](zjy11/firmware/README.md) |
 
-### zjy13 技术文档（[`zjy13/docs/`](zjy13/docs/)，共 41 篇）
+### zjy13 技术文档（[`zjy13/docs/`](zjy13/docs/)，共 41 篇，完整索引见 [`zjy13/docs/README.md`](zjy13/docs/README.md)）
 
 **🗓 工作记录**
 
 | 文档 | 内容 |
 |---|---|
-| [`WORKLOG-2026-11-25.md`](zjy13/docs/WORKLOG-2026-11-25.md) | **最新**：全面体检「卡在正在回应 + 无声音」—— 12 个缺陷。真机串口抓到最终根因：`set_fmt` 兜底把 I2S TX 关掉且不再使能。含静态审计边界的三条教训 |
+| [`WORKLOG-2026-12-18.md`](zjy13/docs/WORKLOG-2026-12-18.md) | **最新**：录音期状态/动画稳定性；构建地址固定、仅写应用分区烧录 |
+| [`WORKLOG-2026-12-18-offline.md`](zjy13/docs/WORKLOG-2026-12-18-offline.md) | 同日离线包：烧录防呆、发布纪律与部署离线包、默认关闭的安全与数据治理 |
+| [`WORKLOG-2026-12-04.md`](zjy13/docs/WORKLOG-2026-12-04.md) | 流式音频上传 + 实时识别（v2）落地：8 字节帧、三层流水线、两块固件改造与 7 个坑 |
+| [`WORKLOG-2026-11-25.md`](zjy13/docs/WORKLOG-2026-11-25.md) | 全面体检「卡在正在回应 + 无声音」—— 12 个缺陷。真机串口抓到最终根因：`set_fmt` 兜底把 I2S TX 关掉且不再使能。含静态审计边界的三条教训 |
 | [`AUDIT-2026-11-25-stuck-response.md`](zjy13/docs/AUDIT-2026-11-25-stuck-response.md) | 同日审计报告：11 个缺陷的逐条证据、完整因果链与修复方案（静态部分） |
 | [`WORKLOG-2026-11-23.md`](zjy13/docs/WORKLOG-2026-11-23.md) | 稳定性攻坚：7 个缺陷（分块超限、播放卡顿、声音变尖、任务栈溢出、心跳饿死、WiFi 重连风暴、填充音空档），含两次误判复盘 |
 | [`FILLER_DOUBLE_SOUND_FIX.md`](zjy13/docs/FILLER_DOUBLE_SOUND_FIX.md) | 填充音连发缺陷（板子连响两声语气词）根因与修复 |
@@ -412,27 +427,34 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 |---|---|
 | [`FAULT-blackout-and-playback.md`](zjy13/docs/FAULT-blackout-and-playback.md) | 故障报告：黑屏与播放中断；**5.0 节记录已证实的三个真实根因** |
 | [`character-review.md`](zjy13/docs/character-review.md) | 角色卡审查：已修复 3 个缺陷 + 6 个待决策设计缺陷 |
+| [`BOARD-DEFECTS-2026-11-12.md`](zjy13/docs/BOARD-DEFECTS-2026-11-12.md) | 板子与固件缺陷排查（无打断/无唤醒词/无 OTA；打断已由 12-04 流式抢话补上，唤醒词与 OTA 仍缺） |
 | [`board-firmware-audit.md`](zjy13/docs/board-firmware-audit.md) | 板子与现有固件的不足审查 |
-| [`firmware-flash-audit-plan.md`](zjy13/docs/firmware-flash-audit-plan.md) | 烧录前检查方案与问题清单 |
+| [`firmware-flash-audit-plan.md`](zjy13/docs/firmware-flash-audit-plan.md) | 烧录前检查方案与问题清单（防呆已落地到 `flash_firmware.ps1`） |
 
 **🔌 协议与固件**
 
 | 文档 | 内容 |
 |---|---|
-| [`protocol.md`](zjy13/docs/protocol.md) | WebSocket 通信协议（消息类型、时序、状态机、错误码） |
-| [`firmware.md`](zjy13/docs/firmware.md) | ESP32-S3 固件说明（职责边界、数据流、编译烧录） |
+| [`STREAMING-UPGRADE.md`](zjy13/docs/STREAMING-UPGRADE.md) | 流式音频上传 + 实时识别（v2）：8 字节包头、端侧 100ms 小包、服务端三层流水线、乱序重排、静音兜底、抢话打断、降级策略 |
+| [`protocol.md`](zjy13/docs/protocol.md) | WebSocket 通信协议（版本对应表、消息类型、时序、状态机、错误码） |
+| [`firmware.md`](zjy13/docs/firmware.md) | ESP32-S3 固件说明（职责边界、数据流、两套串口命令、编译烧录、烧录防呆） |
 | [`hardware-verification.md`](zjy13/docs/hardware-verification.md) | 1.85B 硬件资料核实（音频引脚、I2S 格式、4 声道采集） |
 | [`esp32-board-report.md`](zjy13/docs/esp32-board-report.md) | 板子状况报告与固件备份 |
 
-**✅ 分阶段验收**
+**✅ 分阶段验收与运维**
 
 | 文档 | 内容 |
 |---|---|
+| [`MEMORY.md`](zjy13/docs/MEMORY.md) | 长期记忆与 Token 成本：五层对照、规则提取、去重/冲突/版本、注入与预算、CLI 与边界 |
+| [`MEMORY_EVAL.md`](zjy13/docs/MEMORY_EVAL.md) | 记忆质量评测集：提取 P/R、检索 Recall@1/@3、MRR、拒答准确率；48 条用例与 CI 阈值 |
+| [`SOAK_BASELINE.md`](zjy13/docs/SOAK_BASELINE.md) | 连续多轮基线（soak）：命令、阈值、`turns.jsonl` 字段、真机 SOP 与 S1-1 验收口径 |
+| [`TTS_ENGINES.md`](zjy13/docs/TTS_ENGINES.md) | 语音引擎（zjy13 :50000 + zjy14 :50001）在 Web 中统一管理：状态/试听/错误语义/边界 |
 | [`asr-plan.md`](zjy13/docs/asr-plan.md) / [`asr-report.md`](zjy13/docs/asr-report.md) | 阶段一：本地 ASR 方案与验收（RTF 0.009） |
 | [`stage3-dialogue-loop.md`](zjy13/docs/stage3-dialogue-loop.md) | 阶段三：终端语音对话闭环 |
 | [`tts-report.md`](zjy13/docs/tts-report.md) | 本地 TTS 验收报告（CosyVoice 3.0） |
 | [`tts-performance.md`](zjy13/docs/tts-performance.md) | CosyVoice3 性能优化实测（含 `token_hop_len` 污染 Bug） |
 | [`model-selection.md`](zjy13/docs/model-selection.md) | DeepSeek 模型选型报告 |
+| [`zjy13/deploy/README.md`](zjy13/deploy/README.md) / [`RELEASE.md`](zjy13/deploy/RELEASE.md) | 部署离线包（systemd、备份/恢复演练、暴露面、探活）与发布/回滚纪律；**尚未在 Linux 服务器实跑** |
 
 **🎨 音色与环境**
 
@@ -447,7 +469,7 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 
 | 文档 | 内容 |
 |---|---|
-| [`demo-guide.md`](zjy13/docs/demo-guide.md) | 演示操作指南（网页 / 终端 / 报告三种方式 + 故障排查） |
+| [`demo-guide.md`](zjy13/docs/demo-guide.md) | 演示操作指南（板子 / 网页 / 终端 / 报告四种方式 + 故障排查） |
 
 ---
 
@@ -477,11 +499,35 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
   如果曾提交过，请到 B 站「账号安全」注销登录 / 改密码，并清理 git 历史（`git filter-repo`）
 - **`.env` / `.env.wifi` / `wifi_config.h`** 含 API 密钥与 Wi-Fi 密码，已被各目录 `.gitignore` 排除
 - 后端 `api_token` 请通过 `PUT /api/config` 或 `config.py` 设置；设为非空后管理类接口都会要求认证
+- `zjy13` 已提供一机一令牌、管理 API 登录态、每日 token 上限/熔断、记忆导出与彻底删除代码；**除审计台账外均默认关闭**，启用方式见 `zjy13/.env.example` 与 [`zjy13/deploy/README.md`](zjy13/deploy/README.md)
 - `zjy8` 推理服务默认只监听 `127.0.0.1`；需暴露到局域网时必须提供 `--api-key`
 
 ---
 
 ## 🗓 最近更新
+
+### 2026-12-21 — 真机上行断线修复 + 流式 ASR 主机验证（未发版）
+
+**真机语音上行修复（提交 `a6c18a5`）**：针对 12-18 初测录音期
+`Calling abort_connection due to send error`，修复固件发送超时、TCP 缓冲与单声道上行，
+并补 ASR 噪声过滤。修复后：
+
+- **5 轮短测 5/5 正常收尾**（`playback_done`），0 send error / 掉线；
+- **20 轮真机测试 20/20 有 `end` 记录、0 悬挂 / 断线**，但其中 **10 轮 ASR 为空**；
+  `E2E-01` 仍记 `BLOCKED`，缺真人近场 20/20 与外录可听验证（S1-1 待执行）；
+- 回归：`zjy13` `.venv` **925 passed** / `.venv-asr` **935 passed**（12-21 重跑）。
+
+**流式 ASR 主机侧验证（S1-2）**：将
+`iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online`（889 MB）
+放入 `_models/paraformer-zh-streaming/`；`STREAM_ASR=on` 的真实 WebSocket smoke
+收到 **7 条非空 `asr_partial`**，最终 `asr_final` 正确。修复了 float32/PCM16
+边界与静音计时两个数据通路问题。首 partial 约 1.95s，≤800ms 移至 P2 体验项。
+
+> 仍待验证：S1-1 真人语音 20 轮、抢话真机时序、30 分钟真机长跑、Linux 部署实跑、
+> 板子 NVS 令牌与 zjy14 控制台登录态。
+> 详见 [`docs/项目后续开发计划_修订版.md`](docs/项目后续开发计划_修订版.md) 0.4 节、
+> [`artifacts/testing/20261221-s1-1-preflight/result.md`](artifacts/testing/20261221-s1-1-preflight/result.md)、
+> [`artifacts/testing/20261221-s1-2-streaming/result.md`](artifacts/testing/20261221-s1-2-streaming/result.md)。
 
 ### 2026-12-18 — 烧录防呆 + 部署离线包 + 默认关闭的安全治理（未发版）
 
@@ -493,7 +539,7 @@ Windows + RTX 5070 + GPT-SoVITS 的角色声线复刻与可控语音生成。
 
 新增 143 项用例全绿，覆盖改动模块的既有用例 307 项全绿，合并后在主检出复跑 132 项全绿。
 
-> ⚠️ 未跑全量套件（当天另一条线程在跑真机与性能测试），`zjy13/README.md` 的「`.venv` N passed」已偏旧，需重跑后更新。
+> ⚠️ 12-18 当天未跑全量套件；12-21 已重跑并更新 README：`.venv` **925 passed** / `.venv-asr` **935 passed**。
 > ⚠️ WS 服务端下次重启会给 `logs/memory.db` 加 `memory_audit` 表与触发器（`SCHEMA_VERSION` 1→2）。
 > 部署包**尚未在 Linux 服务器实跑**；板子 NVS 写令牌、zjy14 控制台登录态未做。
 > 详见 [`docs/项目后续开发计划_修订版.md`](docs/项目后续开发计划_修订版.md) 的 0.4 / 0.5。
@@ -875,7 +921,7 @@ Phase 5 也被收敛成「桥接验证」（协议对齐 + FakeDevice 模拟，�
 **界面主题化**：依据爱莉希雅官方设定（粉色主调、粉白定调、紫色装饰、♪、花/蝴蝶/群星）。
 但这是运维监控界面，保持暗色底保证数字可读。
 
-**测试**：zjy13 **567 项**、zjy14 **599 项**，全部通过。
+**测试**：zjy13 **538 项**、zjy14 **479 项**，全部通过（当日记录，见 `docs/30_DAILY_SUMMARY_2026-11-19.md`）。
 
 **同时诚实记录了两项被实测推翻的结论**（避免以后重复怀疑）：
 

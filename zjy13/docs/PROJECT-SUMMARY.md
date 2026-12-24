@@ -1,6 +1,12 @@
 # AI 角色语音系统 · 开发总结
 
-> 总结日期：2026-10-29（**2026-11-04 更新：第六、七、十节已按现状改写**）
+> ⚠️ **历史快照（正文截至 2026-10-29，11-04 局部更新）**：最新状态（2026-12-21）——
+> 流式上行 v2、长期记忆/检索、S1-2 主机流式 ASR 验证已完成；12-18 真机上行修复后
+> 5 轮短测 5/5、20 轮均有 `end`（10 轮 ASR 为空）；S1-1 真人 20/20、抢话真机时序、
+> 30 分钟真机长跑仍待做。请以 [`README.md`](README.md)、[`STREAMING-UPGRADE.md`](STREAMING-UPGRADE.md)
+> 与根 [`docs/项目后续开发计划_修订版.md`](../../docs/项目后续开发计划_修订版.md) 为准。
+>
+> 总结日期：2026-10-29（**2026-11-04 更新：第六、七、十节已按现状改写；2026-12-21 补时效声明**）
 > 项目：ESP32-S3 智能角色语音交互系统（本地 ASR + 云端 LLM + 本地 TTS）
 > 硬件：Waveshare ESP32-S3-Touch-LCD-1.85B（ESP32-S3R8，16MB Flash，8MB PSRAM）
 
@@ -92,7 +98,7 @@ Kernel size: (4).
 
 | 项 | 说明 |
 |---|---|
-| 协议 | 12 字节帧头 + PCM，CRC32 与 Python `zlib.crc32` 一致 |
+| 协议 | 旧协议 12 字节帧头 + PCM（CRC32 与 Python `zlib.crc32` 一致）；2026-12-04 起流式上行 v2 用 8 字节帧 + `audio_start/audio_end`（见 `STREAMING-UPGRADE.md`） |
 | 录音 | `esp_codec_dev_read()`，16000 Hz 双声道 |
 | 播放 | `esp_codec_dev_write()`，24000 Hz 单声道 |
 | 屏幕状态 | 五种状态显示（连接中/待命/在听你说/正在回应） |
@@ -213,7 +219,8 @@ Kernel size: (4).
 - [x] ~~触摸仍走串口命令触发录音，未做屏幕按键~~ → 已接入：长按屏幕说话、松开发送
 - [x] ~~播放中连接中断会卡在 `PLAYING`~~ → **已修复**：新增播放看门狗，
   `音频时长 + 15s` 内收不到 `playback_done` 就自动回 IDLE（此前需人工 `VOICE STOP`）
-- [ ] 固件不主动发 `cancel`：服务端已支持打断，板子侧长按打断尚未接入
+- [ ] 固件不主动发显式 `cancel`：服务端已支持打断；12-04 流式抢话已实现新轮首包打断
+  （设备侧 `barge_in_flush()`），但真机时序未验收
 
 ---
 
@@ -225,7 +232,7 @@ Kernel size: (4).
 |---|---|
 | `zjy13/` | 电脑侧服务端：ASR、LLM、TTS、WebSocket、角色卡、音色 |
 | `zjy13/firmware/` | 第一阶段独立固件（已被 `yuanma` 版本取代，保留作参考） |
-| `zjy13/docs/` | 29 篇技术文档，含审查清单与实测记录 |
+| `zjy13/docs/` | 41 篇技术文档，含审查清单与实测记录 |
 | `zjy13/tools/` | 音色选段、协议模拟器、固件等价验证等 |
 | `yuanma/AI-Pet-Badge-main/` | **原固件完整源码**（含 Elysia 动画、触摸、IMU、天气） |
 | `yuanma/*.mp4` | 3 个绿幕动画源素材（walk/jump/sit） |
@@ -306,4 +313,6 @@ VOICE STATUS           # 查看状态
 3. **交互增强**：唤醒词（当前需长按屏幕）、打断/取消机制
 4. **TTS 加速**：TTS 仍占总延迟 60% 以上，流式合成可再降 1~2 秒
 
-> 最新进展与问题记录见 [`WORKLOG-2026-11-04.md`](WORKLOG-2026-11-04.md)。
+> 最新进展与问题记录见 [`WORKLOG-2026-12-18.md`](WORKLOG-2026-12-18.md)、
+> [`WORKLOG-2026-12-18-offline.md`](WORKLOG-2026-12-18-offline.md) 与
+> [`STREAMING-UPGRADE.md`](STREAMING-UPGRADE.md)；完整索引见 [`README.md`](README.md)。

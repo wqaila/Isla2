@@ -3,7 +3,7 @@
 > CosyVoice3 角色音色与情绪表达控制引擎。
 > 目标硬件：RTX 5070 12GB（WSL2）。
 
-**当前阶段：设备状态监控 Web 端完成**
+**当前阶段：语音引擎 + 12 页管理台 + 一键启动已交付（2026-11-27）；2026-12-21 补启动入口端口复用修复**
 
 ---
 
@@ -40,7 +40,8 @@ cd D:\xiangmudaima\zjy14
 
 > 兜底入口：启动器自带一个**不依赖 node** 的控制台
 > `http://127.0.0.1:50100/`（`scripts/start_launcher.ps1` 起），
-> 与主界面共用同一套 API。
+> 与主界面共用同一套 API。**默认端口 50100；被占用时脚本会自动改用后续可用端口
+> 并复用已运行的启动器**，实际地址以脚本输出为准。
 
 ### 方式二：手工启动（排查时用）
 
@@ -60,7 +61,7 @@ API 文档：<http://127.0.0.1:50001/docs>
 ### 测试
 
 ```bash
-# 单元测试（599 个）
+# 单元测试（602 个 = 599 + 12-21 新增 3 项；新增项未在本次 WSL 重跑）
 wsl -e bash /mnt/d/xiangmudaima/zjy14/scripts/run_tests.sh
 
 # Phase 1 端到端验收（需服务已启动）
@@ -103,7 +104,7 @@ wsl -e bash -lc "cd /mnt/d/xiangmudaima/zjy14 && source ~/cosyvoice-venv/bin/act
 {"text": "你好", "voice_id": "elysia", "speed": 1.0}
 ```
 
-响应：WAV 二进制 + 6 个响应头
+响应：WAV 二进制 + 7 个响应头
 
 | 头 | 说明 |
 |---|---|
@@ -223,10 +224,13 @@ zjy14/
 │  ├─ schemas/     # 请求/响应模型
 │  └─ server/      # FastAPI 应用与路由
 ├─ configs/        # gpu.yaml
-├─ tests/          # 599 个测试
+├─ tests/          # 602 个测试（新增 3 项未在本次 WSL 重跑）
 ├─ scripts/        # 启动、测试、验收、迁移脚本
-├─ docs/           # 方案、决策、阶段报告
-└─ probe/          # 可复现诊断脚本（环境探测、真机联调、情绪审计）
+├─ web/            # React + Vite 管理台（12 页）
+├─ launcher/       # 启动编排 + 不依赖 node 的兜底控制台
+├─ docs/           # 方案、决策、阶段报告（36 篇）
+├─ probe/          # 可复现诊断脚本（环境探测、真机联调、情绪审计）
+└─ 一键启动网页.bat / 一键启动控制台.bat
 ```
 
 ### 分层铁律
@@ -266,7 +270,7 @@ server/routes/  →  schemas/ + inference/engine.py（协议）
 | **Phase 4 流式/并发** | ✅ **完成** | 长句首包 5.36s→1.48s（+72.4%），257 测试全绿 |
 | **Phase 5 ESP32 桥接** | ✅ **完成** | 协议完全对齐 zjy13，只改 TTS_BASE_URL 即可切换 |
 | **Phase 5+ 真机联调** | ✅ **完成** | 板子在线（ai-pet-badge），zjy13→zjy14 实打通，TTSClient 实打验证通过；**已人工确认出声**；479 测试全绿 |
-| **Phase 6 Web 界面** | ✅ **完成** | React + TS 8 页，构建通过，30 项验收通过 |
+| **Phase 6 Web 界面** | ✅ **完成** | React + TS **12 页**（含记忆与成本、语音引擎、设备监控），构建通过，30 项验收通过 |
 | **Phase 7 稳定发布** | ✅ **完成** | 30 分钟 596 轮零失败、显存零增长；一键启动 + 故障手册 + 验收报告 |
 
 详见 [docs/03_DECISIONS.md](docs/03_DECISIONS.md)、[docs/05_PHASE3_REPORT.md](docs/05_PHASE3_REPORT.md)、[docs/12_PHASE2A_REPORT.md](docs/12_PHASE2A_REPORT.md)、[docs/13_D1_EMOTION_VERDICT.md](docs/13_D1_EMOTION_VERDICT.md)、[docs/14_PHASE2B_REPORT.md](docs/14_PHASE2B_REPORT.md)、[docs/28_DEVICE_E2E_REPORT.md](docs/28_DEVICE_E2E_REPORT.md)。
@@ -337,7 +341,8 @@ wsl -e bash /mnt/d/xiangmudaima/zjy14/probe/run_device_e2e.sh
 | [28_DEVICE_E2E_REPORT.md](docs/28_DEVICE_E2E_REPORT.md) | **真机联调报告（Phase 5 补完：真机在环）** |
 | [29_INTEGRATION_BUG_AUDIT.md](docs/29_INTEGRATION_BUG_AUDIT.md) | **zjy13↔zjy14 集成缺陷排查（7 修 + 2 项实测推翻）** |
 | [30_EMOTION_CONTROL_AUDIT.md](docs/30_EMOTION_CONTROL_AUDIT.md) | **情绪控制专项审计**：模型支持但调用路径错，`zero_shot_spk_id` 静默丢弃指令 |
-| [probe/README.md](probe/README.md) | **诊断脚本用法**：6 个情绪审计脚本的跑法与判据 |
+| [31_EMOTION_CONTROL_PLAN.md](docs/31_EMOTION_CONTROL_PLAN.md) | **情绪控制优化方案**：两个关键验证脚本与路线乙取舍 |
+| [probe/README.md](probe/README.md) | **诊断脚本用法**：情绪审计、真机联调与音色稳定性压测脚本 |
 | [13_D1_EMOTION_VERDICT.md](docs/13_D1_EMOTION_VERDICT.md) | **D1 情绪验证结论（情绪指令无效）** |
 | [12_PHASE2A_REPORT.md](docs/12_PHASE2A_REPORT.md) | Phase 2a 报告（真引擎接入） |
 | [11_DAILY_SUMMARY_2026-11-09.md](docs/11_DAILY_SUMMARY_2026-11-09.md) | 2026-11-09 当日总结（成果 + 不足） |

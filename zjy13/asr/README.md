@@ -127,3 +127,32 @@ python -m venv .venv-asr
 | `音频过短` | 小于 0.2s | 检查录音是否正常 |
 | `音频几乎静音` | 空录音 | 检查麦克风 |
 | `不是标准 PCM WAV` | 压缩格式 | 先用 ffmpeg 转 PCM WAV |
+
+---
+
+## 7. 流式 ASR 模型（2026-12-21 验证）
+
+实时流式识别使用 ModelScope 模型
+`iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online`
+（889.4 MB），服务端默认路径为 `_models/paraformer-zh-streaming/`。
+模型目录受 `.gitignore` 管理，不入库；换机器或清理缓存后需重新下载：
+
+```powershell
+cd D:\xiangmudaima\zjy13
+.\.venv-asr\Scripts\python.exe tools\fetch_model.py `
+  iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online `
+  --dest _models\paraformer-zh-streaming
+```
+
+验证时显式设置 `STREAM_ASR=on`（避免 `auto` 探测失败静默回退离线）：
+
+```powershell
+$env:STREAM_ASR = "on"
+$env:STREAM_ASR_MODEL = "paraformer-zh-streaming"
+.\.venv-asr\Scripts\python.exe -m tools.stream_sim --wav tests\audio\asr_example.wav
+```
+
+2026-12-21 主机侧 S1-2 验证结果：真实 GPU 模型加载成功，WebSocket smoke 收到
+**7 条非空 `asr_partial`**，最终 `asr_final` 为「欢迎大家来体验达摩院推出的语音识别模型」；
+首 partial 约 1.95s（≤800ms 指标已转 P2 体验项，不阻塞 Sprint 1）。
+`auto` 模式下探测不到权重会回退到离线 Paraformer；离线 CLI 用法见上文 1~6 节。

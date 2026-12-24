@@ -544,9 +544,9 @@ PYTHONPATH=. python -m pytest tests/test_launcher.py tests/test_launcher_fronten
                                    tests/test_web_integration.py -v
 ```
 
-- `test_launcher.py`（30 项）：编排逻辑，全部替身，**不 spawn、不联网**。
+- `test_launcher.py`（40 项，当前含 12-21 端口复用修复）：编排逻辑，全部替身，**不 spawn、不联网**。
 - `test_launcher_frontend.py`（8 项）：独立控制台页面结构与 JSON 语法。
-- `test_web_integration.py`（21 项）：**整合页能力对齐**（进度面板、
+- `test_web_integration.py`（34 项 + 12-21 新增 3 项 = 37 项）：**整合页能力对齐**（进度面板、
   四个操作入口、离线可复制命令、轮询不被 busy 暂停）、Vite 绑 127.0.0.1
   与代理 rewrite、以及 `.ps1` 的 UTF-8 BOM。
 
@@ -572,9 +572,9 @@ PYTHONPATH=. python -m pytest tests/test_launcher.py tests/test_launcher_fronten
 | `web/vite.config.ts` | 绑 `127.0.0.1` + 代理 `/launcher/*` → `:50100/*` |
 | `zjy13/server/asr_service.py` | 独立 ASR HTTP 服务（新增） |
 | `zjy13/server/ws/server.py` | 新增 `--asr-url` / `ASR_SERVICE_URL` 远端 ASR |
-| `tests/test_launcher.py` | 30 项：编排逻辑（替身，不 spawn） |
+| `tests/test_launcher.py` | 40 项：编排逻辑（替身，不 spawn） |
 | `tests/test_launcher_frontend.py` | 8 项：控制台页面结构 + JS 语法 |
-| `tests/test_web_integration.py` | 21 项：整合页能力对齐、Vite 绑定/代理、ps1 BOM 与**语法解析校验** |
+| `tests/test_web_integration.py` | 37 项（34 + 12-21 新增 3）：整合页能力对齐、Vite 绑定/代理、ps1 BOM 与**语法解析校验**、端口复用 |
 
 ---
 

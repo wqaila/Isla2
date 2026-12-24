@@ -11,12 +11,18 @@
 | --- | --- | --- | --- | --- | --- |
 | `f6b255c`（v4.19.0，流式上行 v2） | 1 | 2 | `ai_pet_badge`（板上实际运行） | `PROTO_VERSION` = 1（`voice_client.c`） | factory@0x20000 / 9MB |
 | `f6b255c` | 1 | 2 | `zjy13_voice`（协议验证用，**未上板**） | `APP_PROTOCOL_VERSION` = 1（`app_config.h`） | factory@0x10000 / 4MB |
+| `a6c18a5` / `19cc24d`（2026-12-21，未发版） | 1 | 2 | `ai_pet_badge`（板上实际运行） | `PROTO_VERSION` = 1（`voice_client.c`） | factory@0x20000 / 9MB |
+
+> 12-18 修复未改变协议编号（JSON 1 / 流式 2），只调整固件发送超时 2500ms、lwIP 缓冲、
+> 上行 1 通道（mono）3200B/100ms 单帧、服务端静音兜底 3.0s，并补 ASR 退化文本过滤；
+> 当前 head 为 `19cc24d`。发布前按 [`deploy/RELEASE.md`](../deploy/RELEASE.md) 继续同步本表。
 
 三点必须记住：
 
 1. **JSON 信封版本（1）与流式上行版本（2）是两套编号**，不要混用。流式上行
    帧头固定 8 字节（`turn_id` / `seq` / `flags` / `plen`，各 uint16），
-   与固件侧 `STREAM_HDR_SIZE` 字节级等价（`tools/fw_protocol_equiv.py` 校验）。
+   与固件侧 `STREAM_HDR_SIZE` 由 `tests/test_firmware_protocol.py` 逐项比对；
+   `tools/fw_protocol_equiv.py` 目前只覆盖旧 12 字节链路。
 2. **`device_hello.firmware` 不能当版本依据**：`zjy13_voice` 填的是
    `esp_app_get_description()->version`（真实 app 版本），而 `ai_pet_badge`
    目前硬编码 `"1.0"`。板子真实版本看 `idf.py` 打印的 App version。
@@ -148,9 +154,11 @@ typedef struct __attribute__((packed)) {
 | 类型 | 时机 | 关键字段 |
 | --- | --- | --- |
 | `device_hello` | 连接后立即 | `device_id`, `firmware`, `token` |
-| `recording_start` | 按下按钮 | `sample_rate`, `channels`, `bits`, `encoding`, `channel_layout` |
-| `audio_chunk` | 录音中持续 | 二进制帧，见上 |
-| `recording_stop` | 松开按钮 | — |
+| `recording_start` | 按下按钮（旧协议/兼容） | `sample_rate`, `channels`, `bits`, `encoding`, `channel_layout` |
+| `audio_chunk` | 录音中持续（旧协议） | 二进制帧，见上 |
+| `recording_stop` | 松开按钮（旧协议） | — |
+| `audio_start` | 按下按钮（流式 v2） | `turn_id`, `sample_rate`, `channels`, `bits`, `chunk_ms`, `streaming`, `audio_frame` |
+| `audio_end` | 松开按钮（流式 v2） | `turn_id` |
 | `playback_done` | 播完 | `received_bytes`, `received_frames`（可选，用于校验） |
 | `cancel` | 用户取消 | `turn_id` |
 | `heartbeat` | 每 20 秒 | — |
@@ -160,7 +168,8 @@ typedef struct __attribute__((packed)) {
 | 类型 | 时机 | 关键字段 |
 | --- | --- | --- |
 | `server_hello` | 握手应答 | `audio_in`, `audio_out`, `limits` |
-| `session_start` | 开始录音 | `state` |
+| `session_start` | 开始录音（旧协议；流式 v2 不再等它） | `state` |
+| `asr_partial` | 流式中间结果 | `turn_id`, `text`（仅声明 `streaming`/`stream8` 的设备下发） |
 | `asr_final` | 识别完成 | `text`, `duration_s` |
 | `llm_start` | 开始生成 | — |
 | `llm_delta` | 流式片段 | `text`（可能多次） |
@@ -207,6 +216,22 @@ typedef struct __attribute__((packed)) {
   │                                  │
   │  [回到待机]                       │
 ```
+
+**流式上行 v2 时序（当前板载固件）**：
+
+```
+开发板                              电脑
+  │──── device_hello (stream8) ─────>│
+  │──── audio_start(turn_id=7) ─────>│  ← 端侧自增，立即开传
+  │──── 8 字节流式帧 × N ───────────>│  ← 100ms 单声道 3200B/帧，服务端边收边认
+  │<─── asr_partial × N ─────────────│  ← 可选，逐字显示
+  │──── FINAL 尾包 + audio_end ─────>│  ← 任一到达即收尾（静音 3.0s 兜底）
+  │<─── asr_final → llm_* → tts_* ───│  ← 回复/音频下发同旧链路
+  │──── playback_done ──────────────>│
+  │<─── turn_done ───────────────────│
+```
+
+旧 12 字节 / `recording_start/stop` 链路仍被服务端兼容，用于旧固件回退。
 
 **关键点**：
 
@@ -320,20 +345,23 @@ TTS 输出 24000 Hz / 16bit / 单声道，按 4096 字节切帧下发。
 ```
 IDLE → RECORDING → ASR_PROCESSING → LLM_PROCESSING
      → TTS_PROCESSING → PLAYING → IDLE
+     ↘ FILLER（填充音占位，后台继续 ASR/LLM/TTS）↗
 ```
 
 | 当前 | 可进入 |
 | --- | --- |
 | IDLE | RECORDING, ERROR |
-| RECORDING | ASR_PROCESSING, IDLE, ERROR |
+| RECORDING | ASR_PROCESSING, FILLER, IDLE, ERROR |
 | ASR_PROCESSING | LLM_PROCESSING, IDLE, ERROR |
 | LLM_PROCESSING | TTS_PROCESSING, IDLE, ERROR |
 | TTS_PROCESSING | PLAYING, IDLE, ERROR |
+| FILLER | ASR_PROCESSING, LLM_PROCESSING, TTS_PROCESSING, PLAYING, IDLE, ERROR |
 | PLAYING | IDLE, ERROR |
 | **ERROR** | **IDLE**（必须有恢复路径） |
 
-**半双工约束**：`RECORDING` 及之后的状态都不接受新的 `recording_start`，
-会返回 `turn_busy`。这避免了录音期播放、播放期录音的冲突（V2 第九节）。
+**半双工与抢话**：旧 `recording_start` 路径在 `RECORDING` 及之后的状态返回 `turn_busy`；
+流式 v2 新轮首包（`audio_start`/8 字节帧）允许在 `FILLER`/`PLAYING` 时打断旧轮并清播放缓冲，
+设备侧先本地静音再采集（`barge_in_flush()`）。
 
 ---
 
@@ -345,7 +373,11 @@ IDLE → RECORDING → ASR_PROCESSING → LLM_PROCESSING
 | `bad_message` | ❌ | 消息格式错误 |
 | `not_hello` | ❌ | 未握手就发其他消息 |
 | `unknown_type` | ❌ | 未知消息类型 |
-| `turn_busy` | ✅ | 当前状态不接受新录音 |
+| `no_such_turn` | ❌ | 引用了不存在的 turn_id |
+| `turn_busy` | ✅ | 当前状态不接受新录音（旧协议路径） |
+| `stream_stale_turn` | ❌ | 流式帧属于过期轮次 |
+| `stream_no_turn` | ❌ | 未收到对应 `audio_start` 的流式帧 |
+| `stream_payload_too_large` | ❌ | 流式单帧负载超 3200 字节 |
 | `audio_too_large` | ❌ | 单个音频块超限 |
 | `audio_buffer_overflow` | ❌ | 单轮音频超限 |
 | `text_too_long` | ❌ | 文本超限 |
@@ -366,8 +398,8 @@ IDLE → RECORDING → ASR_PROCESSING → LLM_PROCESSING
 | 项 | 值 |
 | --- | --- |
 | 心跳间隔 | 20 秒（客户端主动发） |
-| 心跳超时 | 30 秒无消息则断开 |
-| 单轮超时 | 60 秒 |
+| 心跳超时 | **45 秒**无消息则断开（2026-11-25 从 30 提到 45） |
+| 单轮超时 | **120 秒**（2026-11-19 从 60 提到 120） |
 | 最大连接数 | 4（可配） |
 
 服务端使用 `websockets` 的 `ping_interval=20, ping_timeout=20`。
@@ -380,12 +412,17 @@ V2 第十七节要求"不能默认允许任意网络设备无限调用"。
 
 实现：
 
-1. **`device_hello.token`** 字段校验，服务端配置 `--token` 启用
+1. **`device_hello.token`** 字段校验，服务端配置 `--token` 启用（默认共享静态串）
 2. **监听地址**：默认 `127.0.0.1`，要局域网访问需显式改 `--host 0.0.0.0`
-3. **连接数上限**：`max_connections`
+3. **连接数上限**：`max_connections`（已实际校验，超限拒绝）
+4. **2026-12-18 新增（除审计外默认关闭）**：一机一令牌
+   （`ZJY13_DEVICE_TOKEN_DB`，只存哈希、可吊销，启用后 `device_id` 由令牌决定）、
+   管理 API 登录态（`MEMORY_API_ADMIN_PASSWORD` + `MEMORY_API_SESSION_SECRET`）、
+   每日 token 上限/熔断、记忆导出/彻底删除/追加式审计；详见 `.env.example` 与
+   [`deploy/README.md`](../deploy/README.md)。
 
-> ⚠️ 第一版令牌是明文比对，**仅适用于可信局域网**。
-> 生产环境应换 TLS + 更强认证。
+> ⚠️ 默认共享 `--token` 是明文比对，**仅适用于可信局域网**；
+> 板子 NVS 写入一机一令牌与真机鉴权联测尚未完成。生产环境应启用 TLS + 一机一令牌。
 
 ---
 

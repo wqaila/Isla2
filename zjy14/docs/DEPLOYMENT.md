@@ -166,7 +166,7 @@ wsl -e bash /mnt/d/xiangmudaima/zjy14/scripts/start.sh cosyvoice3
 # 终端 2：前端
 cd D:\xiangmudaima\zjy14\web
 & "D:\New Folder\npm.cmd" run dev
-# 打开 http://localhost:5173
+# 打开 http://127.0.0.1:5173（Vite 显式绑 IPv4；localhost 可能解析为 ::1）
 ```
 
 ### 4.2 生产构建

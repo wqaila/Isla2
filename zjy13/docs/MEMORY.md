@@ -145,8 +145,17 @@ API 路由（stdlib `ThreadingHTTPServer`，独立端口）：
 | GET | `/api/memories` | 列表/检索：`device_id` `layer` `query` `all` `limit` |
 | GET | `/api/memories/stats` | 按层统计 |
 | GET | `/api/memories/usage?days=7` | token 用量 |
-| GET | `/api/memories/export` | 导出（含已删除） |
-| DELETE | `/api/memories/{id}` | 软删除（重复删 → 404） |
+| GET | `/api/memories/export` | 导出（含已删除；`versions=1` 附带版本历史） |
+| GET | `/api/memories/audit` | 审计台账（`device_id` / `limit`） |
+| DELETE | `/api/memories/{id}` | 软删除（重复删 → 404）；`?hard=1` 彻底删除 |
+| POST | `/api/memories/purge` | 彻底删除某设备全部记忆（body: `device_id` / `confirm: true`） |
+| POST | `/api/admin/login` / `logout`、GET `/api/admin/session` | 管理 API 口令登录态（2026-12-18 新增，默认未启用） |
+
+> **治理能力（2026-12-18）**：一机一令牌（只存哈希、可吊销）、管理 API 登录态、
+> 每日 token 上限/熔断、记忆导出与彻底删除均已并入，**除追加式 `memory_audit`
+> 审计台账外默认关闭**；启用方式见 `zjy13/.env.example` 与 `zjy13/deploy/README.md`。
+> 彻底删除会清除该设备的软删记忆与版本记录，**不覆盖 `llm_usage`、审计台账与
+> 对话历史**；备份介质中的清除策略尚未实现。
 
 启动：zjy13 服务启动时自动拉起（`MEMORY_API=1` 默认），日志里能看到
 `记忆 API 已启动 http://127.0.0.1:8766`；然后 `zjy14\一键启动网页.bat`，
@@ -172,8 +181,9 @@ CI 由 `tests/test_memory_eval.py` 强制。
 | 1 | LLM 提取 | 现在只认显式句式；隐喻/长叙述里的信息会漏 |
 | 2 | 语义检索 | 已做「词典同义 + 哈希 n-gram 嵌入」；词典外的近义/蕴含仍召回不到，需预训练嵌入 |
 | 3 | 多用户账号 | 按 `device_id` 隔离；没有账号体系，换设备即换记忆 |
-| 4 | 账号与权限 | 管理 API 无用户体系（仅可选共享令牌），多人使用前必须补 |
+| 4 | 账号与权限 | 已有一机一令牌、管理登录态与审计代码（默认关闭）；仍无面向用户的账号体系，多人使用前需启用并补板子 NVS 写令牌/真机鉴权联测 |
 | 5 | 评测集规模 | 48 条手写用例，防回归够用，但不代表真实分布；需定期从真实会话抽样补充 |
+| 6 | 彻底删除边界 | 不覆盖 `llm_usage`、审计台账、对话历史与备份介质；隐私告知/管理台操作未接 |
 
-> 这五项都不影响当前「重连不失忆 + 跨会话记住偏好」的可用性，
+> 这六项都不影响当前「重连不失忆 + 跨会话记住偏好」的可用性，
 > 但上线给真实用户前，第 3、4 项必须补。

@@ -149,6 +149,11 @@ zjy14/_audit_emotion_signal_noise/
 | `_p8_device_check.py` | 六项链路诊断（含真机在线判定） |
 | `_audit_config_usage.py` | 配置项是否真的被消费 |
 | `_audit_opt_switches.py` | 优化开关是否真的生效 |
+| `_p9_history_e2e.py` | 历史记录/日志查询端到端验收 |
+| `_p10_enhancements_e2e.py` | 历史记录增强（FTS/导出/归档/清理）验收 |
+| `_p11_round2_e2e.py` | 历史记录第二轮（跨文件搜索/相关度/导出进度）验收 |
+| `_asr_verify.py` | ASR 回读/识别验证辅助 |
+| `_soak_timbre.py` | 多轮 TTS 音色相似度与漂移评估（soak 配套） |
 
 ## 一个通用坑：不要用 PowerShell 测二进制/中文接口
 

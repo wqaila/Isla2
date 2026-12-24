@@ -181,8 +181,8 @@ python -m bilibili_downloader --interactive
 ### 网页界面（不想敲命令行时用）
 
 ```bash
-# 在本目录（zjy5/bilibili_downloader 的上一级）跑：
-../启动B站采集服务.bat          # 或双击 zjy5/启动B站采集服务.bat
+# 在 zjy5 根目录执行（或从 bilibili_downloader/ 执行 ..\启动B站采集服务.bat）
+.\启动B站采集服务.bat
 # 等价于：
 python -m bilibili_downloader.web_service --port 8770
 ```

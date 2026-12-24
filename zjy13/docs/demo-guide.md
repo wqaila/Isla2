@@ -18,17 +18,18 @@
    .\一键启动.bat
    ```
 
-   它会依次：检查 Clash 代理与热点 → 启动 WSL2 的 TTS 并等 `/health` 就绪 →
-   启动 WS 服务端并确认端口监听 → 打印地址。
+   它会依次：检查环境与配置 → 启动 WSL2 的 TTS 并等 `/health` 就绪 →
+   启动 WS 服务端并确认端口监听 → 打印地址。默认直连 LLM；只有 `.env` 配了
+   `LLM_PROXY` 时才需要 Clash/代理。
 
    > 顺序很重要：WS 启动时会做 TTS 健康检查，TTS 没起来会直接退出码 2。
    > 手工分两个终端启动的写法见下方「手动启动」。
 
-2. **电脑开着移动热点**（板子连它，不依赖手机热点）
+2. **板子与电脑在同一局域网**（2026-11-23 起改为直连 2.4GHz 路由器，不再使用主机移动热点）
 
-   - SSID `Isla2Badge` / 密码见本机私有记录（**已从文档移除，不要写回仓库**）
-   - **必须强制 2.4GHz**（ESP32 不支持 5GHz，否则板子报 `reason 201` 扫不到）
-   - 电脑在热点上的地址固定为 `192.168.137.1`
+   - ESP32 只支持 2.4GHz；5GHz 会报 `reason 201` 扫不到
+   - 板子通过 `.env.wifi` 的 `VOICE_AUTOCONNECT_HOST` 自动连接电脑 IP:8765；
+     地址以本机实际网卡为准（12-18 实测为 `192.168.43.164`，仅作示例，不要写死）
 
 3. **板子插电**
 
@@ -38,13 +39,13 @@
 ### 手动启动（一键脚本不可用时）
 
 ```powershell
-# ① Clash 代理（LLM 必需：api.deepseek.com 直连不通）
-Start-Process 'D:\Clash Verge\clash-verge.exe'
+# ① 如配置了 LLM_PROXY，先启动代理；默认直连则无需 Clash
+# Start-Process 'D:\Clash Verge\clash-verge.exe'
 
 # ② TTS（WSL2，单独终端）
 wsl -e bash /mnt/d/xiangmudaima/zjy13/scripts/serve_tts_wsl.sh
 
-# ③ WebSocket 服务端（另一个终端）
+# ③ WebSocket 服务端（另一个终端；必须用 .venv-asr）
 cd D:\xiangmudaima\zjy13
 .\.venv-asr\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
 ```
@@ -62,24 +63,25 @@ cd D:\xiangmudaima\zjy13
 | --- | --- |
 | **长按屏幕**（约 300ms）后说话，松手 | 开始录音 → 上传 → 识别 → 回复 → 播放语音 |
 | **短按屏幕** | 仅切换角色动画，不触发录音 |
-| 串口发 `VOL 75` | 调整播放音量（0~100，默认 60），屏幕会显示当前音量 |
+| 串口发 `VOL 75` | 调整播放音量（0~100，默认 85），屏幕会显示当前音量 |
 | 串口发 `VOICE STATUS` | 查看状态（`IDLE` 待命 / `RECORDING` 录音 / `PLAYING` 播放） |
 
 ### 预期表现
 
 - 端到端约 **7~12 秒**（其中 TTS 合成占大头）
-- 屏幕底部状态行依次显示「在听你说」→「正在回应」→「语音待命 60」
+- 屏幕底部状态行依次显示「在听你说」→「正在回应」→「语音待命 85」
 - 音频下发按播放进度节流，长回复（10 秒以上）也不会断连
+- 12-04 起为流式上行 v2（8 字节帧、边录边传）；12-18 修复后 5 轮短测 5/5 正常收尾
 
 ### 常见问题
 
 | 现象 | 处理 |
 | --- | --- |
-| 板子没反应 | 查 `VOICE STATUS` 是否 `connected:true`；未连接则重启板子等自动重连，或串口发 `VOICE 192.168.137.1 8765` |
+| 板子没反应 | 查 `VOICE STATUS` 是否 `connected:true`；未连接则重启板子等自动重连，或串口发 `VOICE <电脑IP> 8765` |
 | 卡在 `PLAYING` 不退出 | 串口发 `VOICE STOP` 复位，再重连 |
 | 回复很长但没声音 | 看服务端日志是否有 `tts ok`；检查 WSL TTS 是否在跑（`http://127.0.0.1:50000/health`） |
-| LLM 报网络错误 | Clash 没起来，或 `LLM_PROXY` 配错；验证：`Invoke-WebRequest https://api.deepseek.com -Proxy http://127.0.0.1:7897` 返回 **401** 即网络正常 |
-| 板子扫不到热点 | 热点频段不是 2.4GHz（见前置条件 2） |
+| LLM 报网络错误 | 若配置了代理检查 Clash/`LLM_PROXY`；默认直连则检查出网与 API Key。验证：`Invoke-WebRequest https://api.deepseek.com -Proxy http://127.0.0.1:7897` 返回 **401** 即代理正常 |
+| 板子扫不到 WiFi | 检查 2.4GHz 路由器、SSID/密码（`.env.wifi`）与信号；11-23 起不再使用主机热点 |
 
 ### 已知限制
 

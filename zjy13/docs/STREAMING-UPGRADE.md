@@ -40,9 +40,10 @@
 两侧各有 `_Static_assert` 兜住尺寸，测试里还有一条跨语言常量比对。
 
 **为什么 3200 而不是 12800**：3200 = 100ms @ 16kHz/16bit/**单声道**。
-本板是 4 通道，100ms 实际 12800 字节，所以端侧把 100ms 的块**拆成 4 帧**发。
-好处是发送缓冲固定 3208 字节、全程复用一块静态内存（PDF 第二节的要求），
-代价只是每 25ms 一次小包（比 100ms 更细，延迟只会更好）。
+初版 `zjy13_voice` 按 4 通道采集，100ms 为 12800 字节，端侧拆成 4 帧；
+2026-12-18 起板载 `ai_pet_badge` 在固件内先把 2 通道降混为 mono，再以
+100ms 单帧 3200B 发送，上行带宽减半、减少 TCP 写阻塞。
+好处是发送缓冲固定 3208 字节、全程复用一块静态内存（PDF 第二节的要求）。
 
 ### 2.2 JSON 控制信令
 
@@ -58,9 +59,9 @@
 
 ### 2.3 与旧协议共存（**关键**）
 
-板子上实际跑的是 `yuanma/AI-Pet-Badge-main` 的 `ai_pet_badge` 固件，
-它发的是旧的 12 字节帧（`0xA5` magic + `uint32 turn_id_short` + `uint32 len`），
-用 `recording_start` / `recording_stop`。**升级服务端不能把在跑的板子弄哑**，因此：
+> **升级前**板子上实际跑的是 `yuanma` 的 `ai_pet_badge` 固件，它发的是旧的 12 字节帧（`0xA5` magic + `uint32 turn_id_short` + `uint32 len`），用 `recording_start` / `recording_stop`。
+> **2026-12-04 起**该固件已改为 v2（8 字节流式帧 + `audio_start`/`audio_end`，见第八章）；
+> 旧 12 字节路径仅作为服务端向后兼容保留。**升级服务端不能把在跑的板子弄哑**，因此：
 
 | 机制 | 说明 |
 |---|---|
@@ -77,7 +78,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `app_config.h` | 新增 `APP_STREAM_*` 常量（8 字节头 / 3200 上限 / 100ms / FINAL / 200ms 发送超时） |
+| `app_config.h` | 新增 `APP_STREAM_*` 常量（8 字节头 / 3200 上限 / 100ms / FINAL / **200ms 发送超时**；`zjy13_voice` 未上板，板载 `ai_pet_badge` 为 2500ms） |
 | `app_protocol.h/.c` | `app_stream_header_t` + `app_proto_encode_stream()` / `app_proto_decode_stream()` / `app_proto_build_audio_start()` / `app_proto_build_audio_end()` |
 | `app_net.h/.c` | 新增 `app_ws_send_bin_timeout()`；旧 `app_ws_send_bin()` 退化为 1s 超时的包装 |
 | `main.c` | 录音循环改为「攒满 100ms → 切片 → 直发」；尾包 FINAL；`audio_start` 后**立即开采集** |
@@ -88,7 +89,7 @@
    不用时间戳取模 —— 快速连按会撞号，服务端会把新轮当成旧轮丢弃。
 2. **不等 `session_start`**：`audio_start` 发出后立刻 `app_audio_record_start()`。
    这是延迟收益的主要来源（省一次 RTT）之一。
-3. **200ms 短超时发送**：网络抖动时宁可丢这一包，也绝不阻塞 I2S 采集线程。
+3. **短超时发送**：`zjy13_voice` 初版 200ms；板载 `ai_pet_badge` 在 2026-12-18 实测发现 200ms 短于 1.5s TCP RTO 后改为 **2500ms**（仍为有界等待，覆盖一次 RTO 重传，避免 websocket abort）。
 4. **尾包冲刷**：松手时把不足 100ms 的残余打上 FINAL 立刻发出，
    一块都没发过则跳过（避免服务端收到空轮）。
 5. **软错误不打断本轮**：服务端回 `stream_stale_turn` 等流式软错误时，
@@ -137,7 +138,7 @@ Wi-Fi 下 `seq=5` 可能比 `seq=4` 早到几毫秒。策略：
 |---|---|
 | 尾包 `FINAL` | 端侧尾包冲刷 |
 | `audio_end` | 端侧松手 |
-| 静音 900ms（`STREAM_VAD_SILENCE_MS`） | 服务端看门狗 |
+| 静音 3.0s（`STREAM_SILENCE_S`，2026-12-18 从 0.9s 提高） | 服务端看门狗（覆盖一次 TCP RTO） |
 
 静音触发时服务端会先下发 `turn_cancelled{reason:"silence_timeout"}` 让端侧停手，
 再自己推进 ASR → LLM。
@@ -164,16 +165,15 @@ Wi-Fi 下 `seq=5` 可能比 `seq=4` 早到几毫秒。策略：
 | 后端 | 何时使用 | 能力 |
 |---|---|---|
 | `FunASRStreamingBackend` | 本地存在 `paraformer-zh-streaming` 模型 | 真正边收边认，600ms 出一块中间结果 |
-| `BufferedOfflineBackend` | 模型不在本机（**当前默认**） | 攒整段后调现有离线 ASR；上行仍是流式 |
+| `BufferedOfflineBackend` | 模型探测失败；`auto` 模式回退 | 攒整段后调现有离线 ASR；上行仍是流式 |
 
-> **诚实标注**：本机 `_models/` 里目前只有离线
-> `speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch`
-> 和 `speech_fsmn_vad`，**没有** `paraformer-zh-streaming`。
-> 所以现在跑起来是 `auto` 模式下的离线兜底：
-> **上行流式 + 松手后一次离线识别**，比改造前省掉整段上传与一次 RTT，
-> 但没有「说话期间就出字」的效果。把流式模型放进
-> `_models/paraformer-zh-streaming/`（或设 `STREAM_ASR_MODEL` 指向可下载的 id），
-> 重启即自动切换，无需改代码。
+> **模型缓存状态（2026-12-21）**：当前工作区已把
+> `iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online`
+> 的配置和权重下载到 `_models/paraformer-zh-streaming/`，并用强制流式 WebSocket
+> smoke 验证了 `asr_partial` / `asr_final`。该目录受 `.gitignore` 管理，克隆仓库或
+> 清理模型缓存后不会带上 889 MB 权重；需按 [`asr/README.md`](../asr/README.md) 的
+> 「流式 ASR 模型」一节用 `tools/fetch_model.py` 重新下载。`auto` 模式探测不到权重时会回退到离线识别；
+> 验证流式模型时可设 `STREAM_ASR=on`，这样加载失败会直接报错，不会静默回退。
 
 模型文件级缓存 + 全局推理锁（`_MODEL_CACHE` / `_MODEL_LOCK`）：
 模型只加载一次，每轮只新建一个轻量 `cache` 字典，轮次结束/被打断即销毁。
@@ -187,7 +187,7 @@ Wi-Fi 下 `seq=5` 可能比 `seq=4` 早到几毫秒。策略：
 | `STREAM_ASR_MODEL` | `paraformer-zh-streaming` | 模型 id 或本地目录名 |
 | `STREAM_ASR_DEVICE` | `cuda:0` | 推理设备（回落到 `ASR_DEVICE`） |
 | `STREAM_ASR_CHUNK` | `0,10,5` | 流式分块参数（≈600ms 一步） |
-| `STREAM_VAD_SILENCE_MS` | `900` | 静音自动收尾阈值 |
+| `STREAM_SILENCE_S` | `3.0` | 静音自动收尾阈值（2026-12-18 从 0.9 提高；旧 `STREAM_VAD_SILENCE_MS` 别名保留兼容） |
 | `STREAM_REORDER_MS` | `40` | 乱序重排窗口 |
 | `STREAM_QUEUE_MAX` | `100` | 单轮接收队列上限 |
 | `STREAM_PARTIALS` | `1` | 是否下发 `asr_partial` |
@@ -226,7 +226,7 @@ cd zjy13
 
 ```powershell
 # 终端 A：起服务
-.venv\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
+.venv-asr\Scripts\python.exe -m server.ws.server --host 0.0.0.0 --port 8765
 
 # 终端 B：跑一轮（用仓库自带示例语音）
 .venv\Scripts\python.exe -m tools.stream_sim --wav tests/audio/asr_example.wav --report logs/stream_sim.json
@@ -269,8 +269,9 @@ idf.py -p COM7 flash
    | --- | --- |
    | 帧头 | 12 字节旧头 → **8 字节流式头**（`STREAM_HDR_SIZE`） |
    | 轮次号 | 端侧 `s_device_turn` 自增（65535→1 回绕），**不再等 `session_start`** |
-   | 分包 | `CHUNK_MS` 40 → **100**；2 通道下 6400 字节由 `stream_send_pcm()` 切成 2 帧（≤3200） |
-   | 发送超时 | 2000ms → **200ms**（`STREAM_TX_TIMEOUT_MS`） |
+   | 分包 | `CHUNK_MS` 40 → **100**；2026-12-04 初版 2 通道 6400 字节切 2 帧，**2026-12-18 起板载固件改为 1 通道 mono、100ms 单帧 3200B** |
+   | 发送超时 | 2000ms → 200ms（初版）→ **2500ms**（2026-12-18，覆盖 1.5s lwIP TCP RTO） |
+   | 静音兜底 | 900ms → **3.0s**（2026-12-18，服务端默认值） |
    | 开始/结束 | `recording_start/stop` → **`audio_start` / `audio_end`**；尾包打 `FINAL` |
    | 抢话 | 播报中允许开口：先本地静音清缓冲再采集（`barge_in_flush()`） |
    | 实时字幕 | 新增 `asr_partial` 处理（只刷新显示，不推进状态机） |
@@ -283,8 +284,12 @@ idf.py -p COM7 flash
      否则抢话时会把刚开的新一轮打断；
    - 服务端静音收尾（`reason` 含 `silence`）与旧轮被打断要**区别对待**。
 
-2. **流式模型未下载**：见第五章，当前为离线兜底。跑通真流式需要
-   `paraformer-zh-streaming` 权重入库。
+2. ~~**流式模型未下载**~~ → **已解决（2026-12-21）**：ModelScope 模型
+   `iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online`
+   （889.4 MB）已放到 `_models/paraformer-zh-streaming/`，与服务端默认路径匹配。
+   强制 `STREAM_ASR=on` 的真实 WebSocket smoke 收到 7 条非空 `asr_partial`，
+   `asr_final` 正确；`auto` 探测失败仍会回退离线兜底。模型目录不入库，
+   换机器用 `tools/fetch_model.py` 重新下载。
 3. **下行仍是 12 字节帧**：本次只改上行为流式；下行 TTS 已按 128ms 分块推流，
    收益边际有限，暂不动（避免同时改两端扩大回归面）。
 4. ~~**`asr_partial` 只有新固件会显示**~~ → 两端都已支持：
@@ -293,7 +298,11 @@ idf.py -p COM7 flash
 5. **VAD 用的是静音计时，不是 fsmn-vad 模型**：
    `_models/` 里有 `fsmn_vad`，但端到端接进流式解码需要额外一版对齐工作；
    当前 900ms 静音阈值已能覆盖「松手信号丢失」的兜底需求。
-6. **真机端到端尚未实测**（2026-12-04）：代码已改、已编译、已烧录、
-   已确认板子正常启动；但收发链路需要主机热点 + 服务端同时在线才能验证。
-   验证命令见 7.1~7.4，真机日志应出现
-   `开始录音 device_turn=N` → `尾包已发出` → `识别:` → `回复:`。
+6. **真机语音闭环尚未完成验收（截至 2026-12-21）**：
+   - 12-18 修复录音期 WS send error（发送超时、TCP 缓冲、单声道上行）后，
+     5 轮短测 **5/5 正常收尾**，20 轮均有 `end`、0 断线/悬挂；
+   - 但 20 轮中 **10 轮 ASR 为空**，E2E-01 仍记 `BLOCKED`；
+   - S1-2 主机侧（真实模型 + WebSocket smoke）已完成；板上逐字显示与
+     首 partial ≤800ms 移到 P2 体验优化；
+   - **S1-1 真人近场 20/20**、抢话真机时序、30 分钟真机长跑仍待做。
+   验证命令见 7.1~7.4；S1-1 用 `tools.board_soak --no-play`（见 `SOAK_BASELINE.md` 5.1）。

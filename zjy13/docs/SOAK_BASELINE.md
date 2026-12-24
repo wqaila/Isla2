@@ -123,17 +123,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\soak_device.ps1 -Rou
 录音、I2S 播放和 `playback_done` 上报。要让真板子跑，用串口代替手指：
 
 ```powershell
-# 默认 COM7，20 轮，每轮录 3.5s，轮间 2s
-.\.venv\Scripts\python.exe -m tools.board_soak --rounds 20
+# S1-1：真人近场说话；每次看到提示后在 4 秒窗口内说完同一句短句
+# 不播放电脑 WAV；ASR 与正常回复都要求 20/20；同步保存串口日志
+# 注意：board_soak 需要 pyserial（当前安装在 .venv，不在 .venv-asr）
+.\.venv\Scripts\python.exe -m tools.board_soak `
+  --rounds 20 --no-play --record-s 4 --gap 2 `
+  --min-spoken-ratio 1.0 --require-close-rate 1.0 `
+  --jsonl ..\artifacts\testing\20261221-s1-1-preflight\board_rounds.jsonl `
+  --serial-log ..\artifacts\testing\20261221-s1-1-preflight\serial.log
 
-# 房间安静、只想验链路：不放测试语音
+# 房间安静、只想验收尾链路：不放测试语音，ASR 为空不算有效语音轮
 .\.venv\Scripts\python.exe -m tools.board_soak --rounds 10 --no-play
 ```
 
 它做四件事：`TALK` →（可选）扬声器播 `tests/audio/asr_example.wav` →
-`TALK STOP` → 等 `turns.jsonl` 里出现新的 `end` 记录。**判定只看服务端记录**，
-不解析板子那堆 DEBUG 串口日志。产物 `logs/board_rounds.jsonl` 与
-`logs/board_rounds_summary.json`。
+`TALK STOP` → 等 `turns.jsonl` 里出现新的 `end` 记录。`--no-play` 时脚本会在每轮提示真人近场说话。串口原始输出保存到 `--serial-log`，汇总也会检查已知的发送 / 断线错误；S1-1 需要人工逐条核对 ASR 文本是否真是有效识别，不把乱码或空串算通过。
+
+S1-1 验收要求 20/20 轮有效 ASR 且正常回复收尾（`playback_done`），服务端每轮有对应 `end`，串口日志无发送错误或掉线。建议同一句短句重复说，方便逐轮核对；不要用电脑扬声器替代真人声音。
 
 两个工具的分工：
 

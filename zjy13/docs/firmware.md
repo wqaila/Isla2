@@ -1,8 +1,10 @@
 # ESP32-S3 固件
 
-> 阶段五交付。日期：2026-10-29
-> 状态：**代码完成并编译通过（196 KB），协议层已用等价字节验证通过服务端**。
+> 阶段五交付。日期：2026-10-29（2026-12-21 补注流式 v2 与最新状态）
+> 状态：**代码完成并编译通过（974 KB / 974,496 B），协议层已通过静态与字节级验证**。
 > **本固件（`zjy13_voice`）本身未上板**，音频链路未在实物上验证。
+> 2026-12-04 起本固件已改为流式上行 v2（8 字节帧 + `audio_start/audio_end`）；
+> 当前板上运行的是 `yuanma` 的 `ai_pet_badge` 流式版（12-18 修复后已烧录）。
 >
 > ⚠️ 但**板子上实际跑的是 `yuanma` 的 `ai_pet_badge` 固件**，该固件已完成
 > 烧录与端到端验证（录音 → ASR → LLM → TTS → 播放，多轮稳定）。
@@ -24,21 +26,21 @@
 | 播放下行音频 | 板子（I2S / ES8311） |
 | 屏幕显示 | 板子 |
 
-所以固件很轻：**196 KB**（原厂 `ai_pet_badge` 是 7.32 MB，因为它带 6MB 动画资源）。
+所以固件很轻：**974 KB**（原厂 `ai_pet_badge` 是 7.32 MB，因为它带 6MB 动画资源）。
 
 ---
 
 ## 二、一次对话的完整数据流
 
 ```
-按下触摸/串口 R
+按下触摸/串口 R（流式 v2；旧 12 字节链路仍兼容）
    │
-   ├─ recording_start (JSON) ──────────────► 服务端
+   ├─ audio_start (JSON, stream8) ────────► 服务端（端侧 turn_id，立即开传）
    │                                        │
-   ├─ audio_chunk × N (二进制帧) ──────────► 录音中持续上传
-   │     每块 5120 字节（40ms @16kHz 4ch）
+   ├─ 8 字节流式帧 × N ───────────────────► 录音中持续上传（100ms 一块，单帧 ≤3200B）
+   │     每块 100ms @16kHz 4ch → 拆成 4 帧（板载 ai_pet_badge 已降混 mono 单帧）
    │
-   └─ recording_stop (JSON) ───────────────► 服务端开始处理
+   └─ FINAL 尾包 + audio_end (JSON) ──────► 服务端开始收尾（静音 3.0s 兜底）
                                             │
    ◄──────────────── asr_final (JSON) ────── 识别文本，显示
    ◄──────────────── llm_delta × N ───────── 流式回复，逐段显示
@@ -145,7 +147,7 @@ idf.py build
 
 | 文件 | 大小 |
 | --- | --- |
-| `build/zjy13_voice.bin` | **196.1 KB** |
+| `build/zjy13_voice.bin` | **974,496 B（约 952 KiB）** |
 | `build/bootloader/bootloader.bin` | 20.3 KB |
 | `build/partition_table/partition-table.bin` | 3.0 KB |
 
@@ -229,16 +231,19 @@ idf.py menuconfig
 .\.venv\Scripts\python.exe -m pytest tests/test_firmware_protocol.py -q
 ```
 
-**54 个测试**，从 C 源码里读出宏值，逐个比对 Python 协议定义：
+**65 个测试**，从 C 源码里读出宏值，逐个比对 Python 协议定义：
 
-- 二进制帧头 12 字节 + magic 0xA5
-- 18 个消息类型字符串
-- 14 个错误码
-- 音频格式（16k / 4ch / RMNM）
-- 分块 40ms → 5120 字节，在协议推荐区间内
+- 旧二进制帧头 12 字节 + magic 0xA5；流式上行帧头 8 字节（`turn_id/seq/flags/payload_len`）
+- v2 流式常量：100ms、单帧 ≤3200B、FINAL 标志、`audio_start/audio_end`
+- 消息类型字符串与错误码（含 `audio_start/audio_end`、`asr_partial` 与流式错误码）
+- 音频格式（16k / 4ch / RMNM；板载固件上行降混 mono）
+- 旧分块 40ms → 5120 字节；流式 100ms 分包在协议推荐区间内
 - 半双工逻辑（录音关功放、播放停录音）
 - `playback_done` 在 drain 之后
 - 分区表不超 16MB
+
+> `tools/fw_protocol_equiv.py` 目前仍只构造旧 12 字节帧 + `recording_start`，
+> 即字节级等价验证只覆盖旧链路兼容路径；v2 由静态测试与 `stream_sim` 集成测试覆盖。
 
 ### 9.2 字节级等价验证（需服务端运行）
 
@@ -309,7 +314,7 @@ turn_done reason=playback_done
 | `VOICE STATUS` | 查看语音状态（state / connected / turn / 帧数） |
 | `VOICE STOP` | 断开语音连接（卡在 `PLAYING` 时用它复位） |
 | `VOICE MICCHECK` | 麦克风自检，返回采样数 / RMS / 峰值 |
-| `VOL` / `VOL <0-100>` | 查询 / 设置播放音量（默认 60） |
+| `VOL` / `VOL <0-100>` | 查询 / 设置播放音量（默认 85） |
 | `STATUS` / `DASH` / `SHOT` | 板子状态 / 仪表盘状态 / 屏幕快照 |
 | `IMU` / `IMU CALIBRATE` / `IMU SELFTEST` | IMU 状态 / 校准 / 自检 |
 | `SD` | SD 卡状态 |
@@ -372,12 +377,12 @@ WebSocket 已连接
 
 **第 2 步：验文字链路（不碰音频）**
 串口发 `R` 再发 `S`。即使麦克风有问题，ASR 会返回 `asr_empty`，
-但**至少能确认 recording_start/stop 和 JSON 收发正常**。
+但**至少能确认 `audio_start/audio_end`（或旧 `recording_start/stop`）与 JSON 收发正常**。
 
 **第 3 步：验录音**
 录一段真话，看服务端日志里 ASR 返回什么。若返回空或乱码：
-- 检查 I2S TDM 是否真收到 4 通道（日志里 `fmt=16000 Hz / 16 bit / 4 ch`）
-- 用 `P` 命令看上传字节数是否合理（40ms 一块 = 5120 字节）
+- 检查 I2S TDM 是否真收到 4 通道（日志里 `fmt=16000 Hz / 16 bit / 4 ch`；板载 `ai_pet_badge` 上行已降混 mono）
+- 用 `P` 命令看上传字节数是否合理（流式 100ms 一块：4ch 约 12800B 拆 4 帧；板载 mono 为 3200B/帧）
 
 **第 4 步：验播放**
 收到 `playback_start` 后应能听到声音。若无声：
