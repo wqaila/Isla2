@@ -3,9 +3,10 @@
 真串口与真板子无法进 CI，所以这里只锁两件**纯逻辑**：
 
 1. ``turns.jsonl`` 的解析：只认 ``phase=end``，坏行不能把整份记录带崩；
-2. 汇总判定：收尾率、看门狗、悬挂轮、``asr_empty`` 的分桶与阈值。
+2. 串口错误标记：能识别发送 / 断线错误，同时忽略普通状态行；
+3. 汇总判定：收尾率、看门狗、悬挂轮、``asr_empty`` 与串口证据阈值。
 
-串口/扬声器/HTTP 部分仍由真机首跑覆盖（见 docs/SOAK_BASELINE.md 5.1）。
+串口命令 / 扬声器 / HTTP 部分仍由真机首跑覆盖（见 docs/SOAK_BASELINE.md 5.1）。
 """
 
 from __future__ import annotations
@@ -13,7 +14,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tools.board_soak import BoardRound, build_parser, read_end_records, summarize
+from tools.board_soak import (
+    BoardRound,
+    build_parser,
+    read_end_records,
+    serial_failure_lines,
+    summarize,
+)
 
 
 def _args(**over):
@@ -48,6 +55,20 @@ def test_read_end_records_filters_and_survives_bad_lines(tmp_path: Path) -> None
 
 def test_read_end_records_missing_file(tmp_path: Path) -> None:
     assert read_end_records(tmp_path / "nope.jsonl") == []
+
+
+def test_serial_failure_lines_detect_transport_errors_only(tmp_path: Path) -> None:
+    path = tmp_path / "serial.log"
+    path.write_text(
+        "I wifi: connected\n"
+        "W voice: Calling abort_connection due to send error\n"
+        "I voice: upload complete\n",
+        encoding="utf-8",
+    )
+
+    assert serial_failure_lines(path) == [
+        "W voice: Calling abort_connection due to send error"
+    ]
 
 
 # ----------------------------------------------------------------------
@@ -98,3 +119,30 @@ def test_summary_fails_when_too_few_spoken_rounds() -> None:
     summary = summarize(rounds, _args(rounds="2"))  # min_spoken_ratio 默认 0.8
     assert summary["passed"] is False
     assert any("有效语音轮" in f for f in summary["failures"])
+
+
+def test_summary_fails_when_serial_log_contains_transport_error(tmp_path: Path) -> None:
+    serial_log = tmp_path / "serial.log"
+    serial_log.write_text(
+        "2026-12-21T14:00:00+08:00 W voice: transport_poll_write(0)\n",
+        encoding="utf-8",
+    )
+
+    summary = summarize(
+        [_round(1, "playback_done")],
+        _args(rounds="1", serial_log=str(serial_log)),
+    )
+
+    assert summary["passed"] is False
+    assert len(summary["serial_error_lines"]) == 1
+    assert any("串口日志发现" in item for item in summary["failures"])
+
+
+def test_summary_requires_serial_log_evidence_when_requested(tmp_path: Path) -> None:
+    summary = summarize(
+        [_round(1, "playback_done")],
+        _args(rounds="1", serial_log=str(tmp_path / "missing.log")),
+    )
+
+    assert summary["passed"] is False
+    assert any("串口日志文件不存在" in item for item in summary["failures"])

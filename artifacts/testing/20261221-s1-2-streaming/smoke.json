@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-21",
+  "mode": "forced-streaming",
+  "modelscope_id": "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online",
+  "model_path": "zjy13/_models/paraformer-zh-streaming",
+  "model_pt_bytes": 880716041,
+  "model_pt_sha256": "4fdfb48ed4471777c9a511e96a2acae17f77cac9d709cc756634622769192a64",
+  "device": "cuda:0",
+  "sample": "zjy13/tests/audio/asr_example.wav",
+  "sample_seconds": 5.547,
+  "websocket_turn_ok": true,
+  "upload_seconds": 6.109,
+  "first_partial_after_session_start_seconds": 1.954,
+  "partial_count": 7,
+  "partials": [
+    "欢迎大",
+    "欢迎大家来",
+    "欢迎大家来体验达",
+    "欢迎大家来体验达摩院推",
+    "欢迎大家来体验达摩院推出的语",
+    "欢迎大家来体验达摩院推出的语音识",
+    "欢迎大家来体验达摩院推出的语音识别模型"
+  ],
+  "asr_final": "欢迎大家来体验达摩院推出的语音识别模型",
+  "backend": "funasr-streaming",
+  "verification_scope": "真实 WebSocket 服务端与 stream_sim；板上显示和真人真机验收未覆盖"
+}

@@ -635,6 +635,7 @@ class TurnASRSession:
         self._sentinel_sent = False
         self._sentinel_seen = False
         self._silence_fired = False
+        self._processing = False
         self._started_at = clock()
         self._last_packet_at = self._started_at
 
@@ -695,6 +696,9 @@ class TurnASRSession:
         while True:
             try:
                 self._queue.put_nowait((seq, bytes(payload)))
+                # 静音阈值描述的是输入包到达时间；后端推理可能慢于收包，
+                # 不能等消费者处理完再更新时间，否则会把推理时间误判成静音。
+                self._last_packet_at = self._clock()
                 return True
             except asyncio.QueueFull:
                 try:
@@ -721,7 +725,6 @@ class TurnASRSession:
                     self._sentinel_seen = True
                     break
                 seq, payload = item
-                self._last_packet_at = self._clock()
                 if self._next_seq is not None and _seq_before(seq, self._next_seq):
                     self.stats.duplicates += 1
                     continue
@@ -759,7 +762,6 @@ class TurnASRSession:
                 self._sentinel_seen = True
                 return
             seq, payload = item
-            self._last_packet_at = self._clock()
             if self._next_seq is not None and _seq_before(seq, self._next_seq):
                 self.stats.duplicates += 1
                 continue
@@ -851,7 +853,16 @@ class TurnASRSession:
         if pcm.size == 0:
             return
         self.stats.samples = self._normalizer.samples_in
-        text = await asyncio.to_thread(self.backend.feed, pcm.tobytes())
+        # StreamPCMNormalizer 返回归一化 float32；后端接口接收 PCM16 字节。
+        # 不能直接传 float32.tobytes()，后端会把每两个 float 字节误读成一个 int16 样本。
+        pcm_s16le = np.clip(
+            np.rint(pcm * 32768.0), -32768, 32767
+        ).astype("<i2", copy=False)
+        self._processing = True
+        try:
+            text = await asyncio.to_thread(self.backend.feed, pcm_s16le.tobytes())
+        finally:
+            self._processing = False
         text = (text or "").strip()
         if not text or text == self._partial_text:
             return
@@ -884,6 +895,10 @@ class TurnASRSession:
                 await asyncio.sleep(_WATCHDOG_TICK_S)
                 if self._consumer_done.is_set() or self._sentinel_sent:
                     return
+                if self._processing or not self._queue.empty():
+                    # 模型加载 / 推理和待处理音频都不是静音。等消费完队列后
+                    # 再按真正的最后一个输入包时间判断。
+                    continue
                 idle = self._clock() - self._last_packet_at
                 if idle < self._silence_s:
                     continue

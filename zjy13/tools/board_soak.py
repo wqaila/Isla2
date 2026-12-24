@@ -34,13 +34,15 @@
 - 麦克风录到的是**环境声**：房间里没人说话、扬声器也听不清时，ASR 可能为空，
   这一轮会以 ``asr_empty`` 收尾。它仍然是一次有效的「录音→上传→收尾」链路验证，
   但不算一次成功的语音对话 —— 汇总里单独统计，不混进收尾率。
-- 固件串口日志很吵（DEBUG 级）。本工具**不解析串口输出**，只按服务端记录判定。
+- 串口 DEBUG 输出保存到单独日志；汇总会检查已知的 send error / 断线标记，
+  其余内容保留给人工复核。
 - 只支持 Windows（``winsound`` / COM 口）。
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import statistics
 import sys
@@ -64,6 +66,19 @@ import httpx  # noqa: E402
 
 OK_REASONS = frozenset({"playback_done"})
 EMPTY_REASONS = frozenset({"asr_empty"})
+SERIAL_FAILURE_MARKERS = (
+    "send error",
+    "transport_poll_write(0)",
+    "esp_transport_write() returned 0",
+    "abort_connection",
+    "upload failed",
+    "wifi disconn",
+    "wi-fi disconn",
+    "websocket disconn",
+    "ws disconn",
+    "connection lost",
+    "serial-capture-error",
+)
 
 
 # ----------------------------------------------------------------------
@@ -166,6 +181,10 @@ class BoardSerial:
         self._ser.write((line + "\r\n").encode("utf-8"))
         self._ser.flush()
 
+    def readline(self) -> bytes:
+        """Read one console line while the capture thread owns serial input."""
+        return self._ser.readline()
+
     def close(self) -> None:
         try:
             self._ser.close()
@@ -190,6 +209,70 @@ def _play_wav_async(path: Path) -> threading.Thread | None:
     thread = threading.Thread(target=_run, daemon=True)
     thread.start()
     return thread
+
+
+class SerialCapture:
+    """Save raw board console output during a run without changing its state."""
+
+    def __init__(self, board: BoardSerial, path: Path) -> None:
+        self._board = board
+        self._path = path
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._file: Any = None
+
+    def start(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._file = self._path.open("x", encoding="utf-8", errors="replace", buffering=1)
+        self._thread = threading.Thread(target=self._capture, daemon=True)
+        self._thread.start()
+
+    def _capture(self) -> None:
+        assert self._file is not None
+        while not self._stop.is_set():
+            try:
+                raw = self._board.readline()
+            except Exception as exc:  # noqa: BLE001
+                self._write(f"[serial-capture-error] {type(exc).__name__}: {exc}")
+                return
+            if not raw:
+                continue
+            line = raw.decode("utf-8", errors="replace").rstrip("\r\n\x00")
+            if line:
+                self._write(line)
+
+    def _write(self, line: str) -> None:
+        assert self._file is not None
+        timestamp = dt.datetime.now().astimezone().isoformat(timespec="milliseconds")
+        self._file.write(f"{timestamp} {line}\n")
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+        if self._file is not None:
+            self._file.flush()
+            self._file.close()
+            self._file = None
+
+    def __enter__(self) -> "SerialCapture":
+        self.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
+def serial_failure_lines(path: Path) -> list[str]:
+    """Return serial lines that indicate an upload or connection failure."""
+    if not path.is_file():
+        return []
+    hits: list[str] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        lowered = line.casefold()
+        if any(marker in lowered for marker in SERIAL_FAILURE_MARKERS):
+            hits.append(line)
+    return hits
 
 
 # ----------------------------------------------------------------------
@@ -335,6 +418,19 @@ def summarize(rounds: list[BoardRound], args: argparse.Namespace) -> dict[str, A
     }
 
     failures: list[str] = []
+    serial_log = str(getattr(args, "serial_log", "") or "")
+    serial_path = Path(serial_log) if serial_log else None
+    serial_lines = (
+        [line for line in serial_path.read_text(encoding="utf-8", errors="replace").splitlines()
+         if line.strip()]
+        if serial_path is not None and serial_path.is_file()
+        else []
+    )
+    serial_errors = serial_failure_lines(serial_path) if serial_path is not None else []
+    summary["serial_log"] = serial_log or None
+    summary["serial_lines"] = len(serial_lines) if serial_path is not None else None
+    summary["serial_error_lines"] = serial_errors
+
     attempted = len(rounds)
     if attempted and len(spoken) < attempted * args.min_spoken_ratio:
         failures.append(
@@ -349,6 +445,12 @@ def summarize(rounds: list[BoardRound], args: argparse.Namespace) -> dict[str, A
         failures.append(f"看门狗 {len(watchdogs)} 次 > 允许 {args.max_watchdogs}")
     if len(hanging) > args.max_hanging:
         failures.append(f"悬挂轮 {len(hanging)} > 允许 {args.max_hanging}")
+    if serial_path is not None and not serial_path.is_file():
+        failures.append("串口日志文件不存在，无法确认 send error / 掉线")
+    elif serial_path is not None and not serial_lines:
+        failures.append("串口日志为空，无法确认 send error / 掉线")
+    if serial_errors:
+        failures.append(f"串口日志发现 {len(serial_errors)} 条发送 / 连接异常")
 
     summary["thresholds"] = {
         "require_close_rate": args.require_close_rate,
@@ -435,16 +537,28 @@ def run(args: argparse.Namespace) -> int:
     turns_path = Path(args.turns)
     out_jsonl = Path(args.jsonl)
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    serial_log = Path(args.serial_log) if args.serial_log else out_jsonl.with_name(
+        out_jsonl.stem + "_serial.log"
+    )
+    args.serial_log = str(serial_log)
     rounds: list[BoardRound] = []
+    capture = SerialCapture(board, serial_log)
     try:
-        print(f"板子在线，串口 {args.port} 已打开；开始 {args.rounds} 轮")
+        capture.start()
+    except OSError as exc:
+        board.close()
+        print(f"无法创建串口日志 {serial_log}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        print(f"板子在线，串口 {args.port} 已打开；日志 {serial_log}；开始 {args.rounds} 轮")
         for index in range(1, args.rounds + 1):
             if not wait_board_idle(args.url, args.device_id, timeout_s=args.idle_timeout):
                 print(f"--- 第 {index} 轮：板子未回到 idle，跳过")
                 rounds.append(BoardRound(index=index, record_s=0, note="未回到 idle"))
                 continue
             before = len(read_end_records(turns_path))
-            print(f"--- 第 {index}/{args.rounds} 轮：录音 {args.record_s}s ---")
+            speech_hint = "；请现在近场说话" if not args.play else "；播放测试 WAV"
+            print(f"--- 第 {index}/{args.rounds} 轮：录音 {args.record_s}s{speech_hint} ---")
             result = run_round(
                 index,
                 board,
@@ -463,6 +577,7 @@ def run(args: argparse.Namespace) -> int:
                 fh.write(json.dumps(result.to_dict(), ensure_ascii=False) + "\n")
             time.sleep(max(0.0, args.gap))
     finally:
+        capture.close()
         board.close()
 
     summary = summarize(rounds, args)
@@ -492,6 +607,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--play", dest="play", action="store_true", default=True)
     ap.add_argument("--no-play", dest="play", action="store_false")
     ap.add_argument("--jsonl", default=str(ROOT / "logs" / "board_rounds.jsonl"))
+    ap.add_argument("--serial-log", default="", help="串口原始日志路径（默认与 --jsonl 同名）")
     ap.add_argument("--require-close-rate", type=float, default=0.95)
     ap.add_argument("--max-watchdogs", type=int, default=0)
     ap.add_argument("--max-hanging", type=int, default=0)

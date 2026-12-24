@@ -41,6 +41,7 @@ class FakeBackend:
 
     def __init__(self) -> None:
         self.blocks: list[int] = []
+        self.pcm_chunks: list[bytes] = []
         self.started = 0
         self.cancelled = 0
         self.finished = 0
@@ -54,6 +55,7 @@ class FakeBackend:
         if self.fail_feed:
             raise RuntimeError("boom")
         self.blocks.append(len(pcm))
+        self.pcm_chunks.append(bytes(pcm))
         return f"部分{len(self.blocks)}"
 
     def finish(self) -> str:
@@ -124,6 +126,22 @@ def test_finish_joins_all_blocks() -> None:
     assert result.stats.bytes_in == 5 * 3200
     # 16kHz 单声道 5×1600 采样 = 0.5 秒
     assert result.duration_s == pytest.approx(0.5, abs=1e-6)
+
+
+def test_session_passes_pcm16le_to_backend() -> None:
+    """归一化器输出 float32；会话必须在后端边界还原成 PCM16 字节。"""
+    expected = np.array([-32768, -1234, 0, 1234, 32767], dtype="<i2").tobytes()
+
+    async def scenario():
+        session, backend = _make_session(reorder_window_s=0.0)
+        session.start()
+        session.put(0, expected)
+        result = await session.finish()
+        return result, backend
+
+    result, backend = asyncio.run(scenario())
+    assert result.stats.samples == 5
+    assert b"".join(backend.pcm_chunks) == expected
 
 
 def test_finish_is_idempotent() -> None:
@@ -241,6 +259,40 @@ def test_silence_triggers_callback_once() -> None:
     fired, session = asyncio.run(scenario())
     assert fired == [1], "静音只应触发一次自动收尾"
     assert session.silence_fired is True
+
+
+def test_slow_backend_does_not_turn_queued_audio_into_silence() -> None:
+    class SlowBackend(FakeBackend):
+        def feed(self, pcm: bytes) -> str:
+            time.sleep(0.2)
+            return super().feed(pcm)
+
+    async def scenario():
+        backend = SlowBackend()
+        fired_at_blocks: list[int] = []
+
+        async def on_silence() -> None:
+            fired_at_blocks.append(len(backend.blocks))
+
+        session, _ = _make_session(
+            backend,
+            reorder_window_s=0.0,
+            silence_s=0.15,
+            on_silence=on_silence,
+        )
+        session.start()
+        for seq in range(3):
+            session.put(seq, _pcm(160))
+            await asyncio.sleep(0.03)
+        await asyncio.sleep(0.1)
+        assert fired_at_blocks == [], "识别仍在处理或队列有音频时不能触发静音"
+        await asyncio.sleep(0.5)
+        result = await session.finish()
+        return fired_at_blocks, result
+
+    fired_at_blocks, result = asyncio.run(scenario())
+    assert fired_at_blocks == [3], "所有排队音频处理完后才允许静音收尾"
+    assert result.stats.frames == 3
 
 
 def test_silence_ignored_before_any_audio() -> None:
